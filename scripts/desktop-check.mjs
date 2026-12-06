@@ -195,12 +195,12 @@ async function check(p) {
     await new Promise((resolve) => proc.once("exit", resolve));
     proc = launch();
     p = await attach();
-    await p.locator("html[data-theme=paper][data-motion=subtle]").waitFor();
+    await p.locator("html[data-theme=vice][data-motion=subtle]").waitFor();
     assert.equal(
       await p.evaluate(() =>
         document.documentElement.style.getPropertyValue("--accent"),
       ),
-      "#654887",
+      "#d0bfea",
     );
     console.log("PASS appearance persisted after native process restart");
   } else if (audit) {

@@ -8,6 +8,8 @@ Each project has its own materials, curriculum, planner, conversation notes and 
 
 Open **Settings → Appearance** to change the theme, accent and motion. Matte Black is the default. Follow System lets you choose separate light and dark themes. Preferences apply across all workspaces. Reset appearance restores the defaults.
 
+Choose **Vice City** for a deep plum workspace, a teal sidebar and a pink selection indicator. The **Refined** motion setting moves the underline between project tabs. Choose **Subtle** or **Off** for an immediate selection change.
+
 ## How to install Margin on Windows
 
 Download the Windows x64 ZIP from the release, extract it, and open **Margin.exe**. Microsoft Edge WebView2 Runtime is required. The executable runs directly from the extracted folder. The SQLite database stays in your Windows user profile.

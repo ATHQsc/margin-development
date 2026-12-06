@@ -50,7 +50,7 @@ export async function checkAppearance(page, artifacts, profile) {
   await button("Setări").click();
   await button("Aspect").click();
   await page.getByLabel("Redu mișcarea", { exact: true }).waitFor();
-  assert.equal(await page.getByRole("radio").count(), 8);
+  assert.equal(await page.getByRole("radio").count(), 9);
   await page.getByRole("radio", { name: "Hârtie", exact: true }).waitFor();
   await shot("ro", "aspect");
   await button("General").click();
@@ -96,6 +96,49 @@ export async function checkAppearance(page, artifacts, profile) {
     await api("save", { space: project.id, kind, title, body });
   }
   await button("Biology").click();
+  // Dispatch one switch per frame so React paints each intermediate selection.
+  await page.locator(".tabs").evaluate(async (bar) => {
+    const buttons = [...bar.querySelectorAll("button")];
+    for (let i = 0; i < 10; i++) {
+      buttons[i % buttons.length].click();
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  assert.equal(
+    await page.locator(".tabs [aria-current]").textContent(),
+    "Curriculum",
+  );
+  await page
+    .locator(".tabs")
+    .getByRole("button", { name: "Library", exact: true })
+    .click();
+  await page.waitForFunction(() => {
+    const selected = document
+      .querySelector(".tabs [aria-current]")
+      ?.getBoundingClientRect();
+    const line = document
+      .querySelector(".tab-indicator")
+      ?.getBoundingClientRect();
+    return (
+      selected &&
+      line &&
+      Math.abs(line.x - selected.x) < 1 &&
+      Math.abs(line.width - selected.width) < 1
+    );
+  });
+  const rail = page.locator("button[aria-controls=workspace-sidebar]");
+  await rail.evaluate(async (button) => {
+    button.click();
+    await new Promise(requestAnimationFrame);
+    button.click();
+  });
+  assert.equal(await rail.getAttribute("aria-expanded"), "true");
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("Ecology");
+    assert.equal(await page.locator("dialog input").inputValue(), "Ecology");
+    await dismiss();
+  }
   await page
     .locator("button.row")
     .filter({ hasText: "Ecology.txt" })
@@ -181,10 +224,10 @@ export async function checkAppearance(page, artifacts, profile) {
   await settings();
   await page.getByLabel("Follow system appearance").check();
   await page.getByLabel("Light theme", { exact: true }).selectOption("paper");
-  await page.getByLabel("Dark theme", { exact: true }).selectOption("forest");
+  await page.getByLabel("Dark theme", { exact: true }).selectOption("vice");
   for (const [scheme, id] of [
     ["light", "paper"],
-    ["dark", "forest"],
+    ["dark", "vice"],
   ]) {
     await page.emulateMedia({ colorScheme: scheme });
     await theme(id);
@@ -217,6 +260,101 @@ export async function checkAppearance(page, artifacts, profile) {
     await page.emulateMedia({
       reducedMotion: mode === "normal" ? "no-preference" : "reduce",
     });
+    const bar = page.locator(".tabs");
+    await bar.getByRole("button", { name: "Library", exact: true }).click();
+    await bar.evaluate((el) =>
+      el.getAnimations({ subtree: true }).forEach((a) => a.finish()),
+    );
+    await page.screenshot({
+      path: path.join(out, "tabs-" + mode + "-before.png"),
+    });
+    const tabFrames = [];
+    for (const time of [0, 60, 160]) {
+      const state = await bar.evaluate(async (el, t) => {
+        if (t === 0) {
+          [...el.querySelectorAll("button")]
+            .find((b) => b.textContent === "Planner")
+            .click();
+          await new Promise(requestAnimationFrame);
+        }
+        const line = el.querySelector(".tab-indicator");
+        const moves = line.getAnimations();
+        for (const anim of moves) {
+          anim.pause();
+          anim.currentTime = t;
+        }
+        return {
+          t,
+          x: line.getBoundingClientRect().x,
+          active: el.querySelector("[aria-current]").textContent,
+          moves: moves.length,
+        };
+      }, time);
+      assert.equal(state.active, "Planner");
+      if (time === 0) assert.equal(state.moves > 0, mode === "normal");
+      tabFrames.push(state);
+      await page.screenshot({
+        path: path.join(out, "tabs-" + mode + "-" + time + ".png"),
+      });
+    }
+    if (mode === "normal")
+      assert.ok(
+        tabFrames[0].x < tabFrames[1].x && tabFrames[1].x < tabFrames[2].x,
+      );
+    await fs.writeFile(
+      path.join(out, "tabs-" + mode + ".json"),
+      JSON.stringify(tabFrames),
+    );
+    await bar.evaluate((el) =>
+      el.getAnimations({ subtree: true }).forEach((a) => a.finish()),
+    );
+    const planner = bar.getByRole("button", { name: "Planner", exact: true });
+    await planner.focus();
+    await page.screenshot({
+      path: path.join(out, "command-" + mode + "-before.png"),
+    });
+    await page.keyboard.press("Control+k");
+    await page.keyboard.press("e");
+    const commandEvidence = async () =>
+      page.locator("dialog").evaluate((el) => ({
+        focused: document.activeElement === el.querySelector("input"),
+        query: el.querySelector("input").value,
+        fieldY: el.querySelector("input").getBoundingClientRect().y,
+        results: [...el.querySelectorAll(".menu button")].map((b) =>
+          b.textContent.trim(),
+        ),
+      }));
+    const first = await commandEvidence();
+    assert.ok(first.focused);
+    assert.equal(first.query, "e");
+    await page.screenshot({
+      path: path.join(out, "command-" + mode + "-first.png"),
+    });
+    await page.keyboard.type("cology");
+    const filtered = await commandEvidence();
+    assert.equal(filtered.query, "ecology");
+    assert.equal(filtered.fieldY, first.fieldY);
+    assert.ok(filtered.results.some((text) => text.includes("ecology")));
+    await page.screenshot({
+      path: path.join(out, "command-" + mode + "-filtered.png"),
+    });
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    const cleared = await commandEvidence();
+    assert.equal(cleared.fieldY, first.fieldY);
+    assert.equal(cleared.query, "");
+    await dismiss();
+    const restored = await planner.evaluate(
+      (el) => document.activeElement === el,
+    );
+    assert.ok(restored);
+    await page.screenshot({
+      path: path.join(out, "command-" + mode + "-dismissed.png"),
+    });
+    await fs.writeFile(
+      path.join(out, "command-" + mode + ".json"),
+      JSON.stringify({ first, filtered, restored }),
+    );
     await button("Settings").focus();
     const evidence = [];
     async function record(step) {
@@ -282,7 +420,7 @@ export async function checkAppearance(page, artifacts, profile) {
   });
   await theme("nord");
   assert.equal(await page.locator("dialog[open]").count(), 1);
-  await choose("paper");
+  await choose("vice");
   await page.getByLabel("Accent color").selectOption("purple");
   await page.getByLabel("Animations").selectOption("subtle");
   for (const scale of [1, 1.25, 1.5]) {
@@ -293,7 +431,7 @@ export async function checkAppearance(page, artifacts, profile) {
       deviceScaleFactor: scale,
       mobile: false,
     });
-    await shot("paper", "scale-" + scale);
+    await shot("vice", "scale-" + scale);
     await cdp.send("Emulation.clearDeviceMetricsOverride");
     await cdp.detach();
   }
@@ -375,10 +513,10 @@ export async function checkAppearance(page, artifacts, profile) {
   assert.deepEqual(await focused.boundingBox(), before);
   const frames = await waitFrames;
   assert.ok(Number.isFinite(frames.p95));
-  assert.equal((await api("appearance")).theme, "paper");
+  assert.equal((await api("appearance")).theme, "vice");
   await fs.writeFile(path.join(out, "timings.json"), JSON.stringify(frames));
   console.log(
-    "PASS eight themes, previews, accent, system, motion, original image pixels, all project views, OS scaling emulation and responsive input during indexing",
+    "PASS nine themes, previews, accent, system, motion, original image pixels, all project views, OS scaling emulation and responsive input during indexing",
     frames,
   );
 }
@@ -419,6 +557,6 @@ export async function checkSetupThemes(page, artifacts) {
   assert.equal(await page.evaluate(() => window.firstMarginTheme), "nord");
   assert.equal(await page.locator("dialog").count(), 0);
   console.log(
-    "PASS first-run setup in eight themes and saved theme on first application render",
+    "PASS first-run setup in nine themes and saved theme on first application render",
   );
 }

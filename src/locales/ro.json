@@ -92,6 +92,7 @@
     "openFolder": "Deschide dosarul",
     "allFolders": "Toate dosarele",
     "results": "Rezultate",
+    "documents": "Documente",
     "folders": "Dosare",
     "indexed": "Indexat",
     "needsReview": "De verificat",
@@ -247,6 +248,7 @@
       "paper": "Hârtie",
       "snow": "Zăpadă",
       "forest": "Pădure",
+      "vice": "Vice City",
       "nord": "Nord"
     },
     "accents": {

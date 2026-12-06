@@ -77,6 +77,17 @@
       "secondary": "#abbeb0",
       "accent": "#b1cfb9"
     },
+    "vice": {
+      "scheme": "dark",
+      "canvas": "#191322",
+      "sidebar": "#101c24",
+      "surface": "#282034",
+      "hover": "#352b42",
+      "border": "#493951",
+      "text": "#fff1f4",
+      "secondary": "#b6cfd0",
+      "accent": "#ff91b6"
+    },
     "nord": {
       "scheme": "dark",
       "canvas": "#2e3440",

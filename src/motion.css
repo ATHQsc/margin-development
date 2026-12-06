@@ -4,15 +4,15 @@
   --tooltip-time: 135ms;
   --menu-time: 160ms;
   --tab-time: 160ms;
-  --dialog-time: 195ms;
-  --sidebar-time: 205ms;
+  --dialog-time: 155ms;
+  --sidebar-time: 165ms;
   --theme-time: 175ms;
-  --navigation-ms: 175;
-  --travel: 5px;
+  --navigation-ms: 125;
+  --travel: 3px;
   --slide: -6px;
-  --enter-scale: 0.99;
+  --enter-scale: 1;
   --press-scale: 0.985;
-  --enter-opacity: 0.86;
+  --enter-opacity: 0.94;
   --dialog-opacity: 0.95;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in: cubic-bezier(0.4, 0, 0.8, 0.2);
@@ -77,9 +77,11 @@ dialog[open] {
 dialog[open]::backdrop {
   animation: fade-in var(--dialog-time) var(--ease-out);
 }
-dialog .menu,
 details[open] > :not(summary) {
   animation: panel-in var(--menu-time) var(--ease-out);
+}
+:root[data-motion="refined"] .tab-indicator {
+  transition: transform var(--tab-time) var(--ease-out);
 }
 .notice {
   animation: panel-in var(--tab-time) var(--ease-out);
@@ -153,6 +155,7 @@ details[open] > :not(summary) {
   opacity: 1;
   visibility: visible;
 }
+[data-tip]:hover:not(:focus-visible)::after { transition-delay: 250ms; }
 header [data-tip]::after {
   inset-inline-start: 0;
   inset-inline-end: auto;

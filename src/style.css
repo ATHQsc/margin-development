@@ -145,11 +145,20 @@ section {
   gap: 12px;
 }
 .title > button {
-  padding: 5px;
+  padding: 6px;
+  background: transparent;
+  border-color: transparent;
 }
 .title small {
   font-size: 12px;
 }
+.subhead:has(+ .row), .toolbar + .subhead { padding-inline: 0; }
+.subhead > button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+}
+.subhead > button:enabled:hover { background: var(--hover); color: var(--text); }
 h1 {
   font-size: 28px;
   letter-spacing: -1px;
@@ -169,6 +178,7 @@ h2 {
   gap: 8px;
 }
 .tabs {
+  position: relative;
   border-bottom: 1px solid var(--border);
   overflow: auto;
   margin: 8px 0 22px;
@@ -182,7 +192,21 @@ h2 {
 .tabs button[aria-current="page"] {
   background: transparent;
   color: var(--text);
-  border-color: var(--accent);
+  font-weight: 600;
+}
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 1px;
+  pointer-events: none;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: translateX(var(--tab-left, 0px)) scaleX(var(--tab-width, 0));
+}
+@media (forced-colors: active) {
+  .tabs button[aria-current="page"] { border-color: Highlight; }
 }
 .search {
   display: flex;
@@ -255,7 +279,7 @@ label select {
   white-space: nowrap;
 }
 .row b {
-  font-weight: 500;
+  font-weight: 600;
 }
 .row small {
   font-size: 12px;
@@ -335,11 +359,21 @@ dialog {
 dialog::backdrop {
   background: var(--scrim);
 }
+.command-dialog {
+  --travel: 0px;
+  --command-top: clamp(16px, 12vh, 90px);
+  inset-block: var(--command-top) auto;
+  margin: 0 auto;
+  max-height: calc(100dvh - var(--command-top) - 16px);
+}
 .menu button {
   width: 100%;
   justify-content: flex-start;
-  margin: 3px 0;
+  margin: 1px 0;
+  border-color: transparent;
+  background: transparent;
 }
+.menu button:enabled:hover, .title > button:enabled:hover { background: var(--hover); }
 .preview {
   max-width: 100%;
   max-height: 65vh;
@@ -389,6 +423,12 @@ header .command {
   margin-left: auto;
   color: var(--secondary);
   font-size: 12px;
+}
+header .command kbd {
+  font: inherit;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
 }
 dialog {
   max-height: 85vh;

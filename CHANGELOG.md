@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6
+
+- Added Vice City, a dark plum and teal theme with a sunset-pink accent, to both languages and Follow System.
+- The project tab underline tracks selection during rapid switches. Content changes leave the project heading and tabs in place. Command search takes keyboard focus immediately and keeps its input in place as results shrink or expand.
+- Simplified the status bar and command list, grouped the nine theme previews in three columns, and shortened dialog and sidebar transitions. Off and Windows reduced motion disable nonessential movement.
+
 ## 0.1.5
 
 - Added the Windows builder with prerequisite checks and explicit download consent. Offline build errors report their cause before any download is offered.

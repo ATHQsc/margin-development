@@ -1,3 +1,11 @@
+# v0.1.6 verification
+
+Seven frontend tests and twelve Rust tests passed. Windows WebView2 checks covered all nine themes, localized controls, setup, original preview pixels, custom accents, Follow System, reduced motion and preference persistence after a process restart. The native picker, six project folders, offline OCR, search, backup and recovery, PDF/DOCX round trips and unsaved draft checks passed using synthetic workspaces.
+
+On the same Windows PC, 100-frame samples taken during indexing and OCR measured a 16.8 ms 95th-percentile frame interval in both baseline v0.1.5 runs and the final v0.1.6 run. Full-window captures showed that the project heading stayed fixed during a tab switch. The tab underline reached the selected tab at 160 ms in Refined and immediately with Windows reduced motion. The command field accepted the first keystroke after Ctrl+K and retained its vertical position while typing and clearing a query in both modes. Escape restored keyboard focus. Display scaling was emulated at 100%, 125% and 150%.
+
+The Windows x64 portable build uses the existing locked dependencies. The npm audit reported zero advisories. Installation on a clean Windows image was not tested.
+
 # v0.1.5 verification
 
 The Windows builder produced Margin.exe using cached dependencies. Verified version 0.1.5 and compared the 32-pixel icon extracted from the executable with the approved ICO. All pixels matched. Builder tests covered consent, invalid responses, cache misses and local failures. Seven frontend tests and twelve Rust tests passed.

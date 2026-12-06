@@ -59,6 +59,46 @@ const tabs = [
   "Conversații",
 ];
 const MathPreview = React.lazy(() => import("./MathPreview"));
+function ProjectTabs({
+  active,
+  select,
+}: {
+  active: string;
+  select: (id: string) => void;
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const el = bar.current!;
+    const button = el.querySelector<HTMLButtonElement>(
+      '[aria-current="page"]',
+    )!;
+    const align = () => {
+      el.style.setProperty("--tab-left", button.offsetLeft + "px");
+      el.style.setProperty("--tab-width", String(button.offsetWidth));
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(el);
+    el.querySelectorAll("button").forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [active]);
+  return (
+    <div className="tabs" ref={bar}>
+      {tabs.map((id) => (
+        <button
+          key={id}
+          aria-current={active === id ? "page" : undefined}
+          onClick={() => {
+            if (id !== active) select(id);
+          }}
+        >
+          {label(id)}
+        </button>
+      ))}
+      <span className="tab-indicator" aria-hidden="true" />
+    </div>
+  );
+}
 const steps = [
   "Materiale lipsă",
   "Materiale disponibile",
@@ -115,7 +155,9 @@ function App() {
     const initial = !previousNavigation.current;
     previousNavigation.current = key;
     if (initial || view) return;
-    const el = mainPanel.current?.querySelector(".view-content, section");
+    const el =
+      mainPanel.current?.querySelector(".view-content") ??
+      mainPanel.current?.querySelector("section");
     if (!el) return;
     const style = getComputedStyle(el);
     const duration = parseFloat(style.getPropertyValue("--navigation-ms"));
@@ -146,6 +188,9 @@ function App() {
     if (!dialogOpen || !modal.current) return;
     const element = modal.current;
     element.showModal();
+    element
+      .querySelector<HTMLInputElement>(".menu input")
+      ?.focus({ preventScroll: true });
     return () => {
       element.close();
       returnFocus.current?.focus({ preventScroll: true });
@@ -509,7 +554,7 @@ function App() {
             onClick={() => open("Căutare și comenzi")}
           >
             <Search size={16} />
-            Ctrl K
+            <kbd>Ctrl K</kbd>
           </button>
         </header>
         {err && !dialog && (
@@ -586,24 +631,16 @@ function App() {
                 <MoreHorizontal />
               </button>
             </div>
-            <div className="tabs">
-              {tabs.map((t) => (
-                <button
-                  key={t}
-                  aria-current={tab === t ? "page" : undefined}
-                  onClick={() => {
-                    if (t !== tab)
-                      navigate(() => {
-                        T(t);
-                        P(null);
-                        A(null);
-                      });
-                  }}
-                >
-                  {label(t)}
-                </button>
-              ))}
-            </div>
+            <ProjectTabs
+              active={tab}
+              select={(t) =>
+                navigate(() => {
+                  T(t);
+                  P(null);
+                  A(null);
+                })
+              }
+            />
             <div className="view-content">
               {tab === tabs[0] ? (
                 view ? (
@@ -640,7 +677,10 @@ function App() {
                       <button onClick={() => open("Dosare")}>
                         {q ? tr("ui.results") : folder || tr("ui.allFolders")} ▾
                       </button>
-                      <span>{num(q ? hits.length : shownDocs.length)}</span>
+                      <span>
+                        {q ? tr("ui.results") : tr("ui.documents")} ·{" "}
+                        {num(q ? hits.length : shownDocs.length)}
+                      </span>
                     </div>
                     {q
                       ? hits.map((h, i) => (
@@ -990,15 +1030,21 @@ function App() {
         )}
         <footer>
           <span className="dot" />
-          {tr("ui.local")} <span>·</span> {tr("ui.materialMode")}{" "}
+          {tr("ui.localLibrary")}
           <span className="push" />
-          {working ? tr("appearance." + working.stage) : tr("ui.localLibrary")}
+          {working && tr("appearance." + working.stage)}
         </footer>
       </main>
       {dialog && (
         <dialog
           ref={modal}
-          className={dialog === "Setări" ? "settings-dialog" : undefined}
+          className={
+            dialog === "Setări"
+              ? "settings-dialog"
+              : dialog === "Căutare și comenzi"
+                ? "command-dialog"
+                : undefined
+          }
           aria-labelledby="modal-heading"
           onCancel={(event) => {
             event.preventDefault();

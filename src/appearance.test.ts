@@ -52,8 +52,8 @@ describe("appearance", () => {
     expect(effectiveTheme(p, false)).toBe("paper");
     expect(effectiveTheme({ ...p, system: false }, false)).toBe("forest");
   });
-  it("has a complete semantic palette and readable text and accents in all eight themes", () => {
-    expect(Object.keys(themes)).toHaveLength(8);
+  it("has a complete semantic palette and readable text and accents in all nine themes", () => {
+    expect(Object.keys(themes)).toHaveLength(9);
     for (const t of Object.values(themes)) {
       expect(Object.keys(t).sort()).toEqual(Object.keys(themes.matte).sort());
       const light = t.scheme === "light";

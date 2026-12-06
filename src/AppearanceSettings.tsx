@@ -74,7 +74,7 @@ export function AppearanceSettings() {
                     "--sample-surface": t.surface,
                     "--sample-line": t.secondary,
                     "--sample-border": t.border,
-                    "--sample-ink": t.text,
+                    "--sample-ink": t.accent,
                   } as CSSProperties
                 }
               >

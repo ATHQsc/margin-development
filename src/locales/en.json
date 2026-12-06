@@ -92,6 +92,7 @@
     "openFolder": "Open folder",
     "allFolders": "All folders",
     "results": "Results",
+    "documents": "Documents",
     "folders": "Folders",
     "indexed": "Indexed",
     "needsReview": "Needs review",
@@ -245,6 +246,7 @@
       "paper": "Paper",
       "snow": "Snow",
       "forest": "Forest",
+      "vice": "Vice City",
       "nord": "Nord"
     },
     "accents": {
