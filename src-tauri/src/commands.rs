@@ -10,10 +10,10 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
     let d = v["doc"].as_str().unwrap_or("");
     match op {
         "overview" => {
-            let base = root(c)?;
-            let counts=rows(c,"SELECT json_object('id',w.id,'name',w.name,'total',(SELECT count(*) FROM docs WHERE space=w.id AND state<>'missing'),'ready',(SELECT count(*) FROM docs WHERE space=w.id AND state='ready'),'errors',(SELECT count(*) FROM docs WHERE space=w.id AND state='error'),'materials',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Materiale'),'topics',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă'),'assessed',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă' AND body='Evaluat')) FROM spaces w WHERE root=? AND archived=0 AND removed=0 ORDER BY pos",[base.to_string_lossy()])?;
-            let deadlines=rows(c,"SELECT json_object('title',e.title,'body',e.body,'name',w.name) FROM entries e JOIN spaces w ON e.space=w.id WHERE w.root=? AND w.archived=0 AND w.removed=0 AND e.kind='Planificare' AND e.body>=? ORDER BY e.body LIMIT 20",params![base.to_string_lossy(),field(&v,"now")?])?;
-            let activity=rows(c,"SELECT json_object('path',a.path,'event',a.event,'at',a.at) FROM activity a JOIN spaces w ON a.space=w.id WHERE w.root=? AND w.removed=0 ORDER BY seq DESC LIMIT 50",[base.to_string_lossy()])?;
+            let base = workspace(c)?;
+            let counts=rows(c,"SELECT json_object('id',w.id,'name',w.name,'total',(SELECT count(*) FROM docs WHERE space=w.id AND state<>'missing'),'ready',(SELECT count(*) FROM docs WHERE space=w.id AND state='ready'),'errors',(SELECT count(*) FROM docs WHERE space=w.id AND state='error'),'materials',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Materiale'),'topics',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă'),'assessed',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă' AND body='Evaluat')) FROM spaces w WHERE root=? AND archived=0 AND removed=0 ORDER BY pos",[&base.identity])?;
+            let deadlines=rows(c,"SELECT json_object('title',e.title,'body',e.body,'name',w.name) FROM entries e JOIN spaces w ON e.space=w.id WHERE w.root=? AND w.archived=0 AND w.removed=0 AND e.kind='Planificare' AND e.body>=? ORDER BY e.body LIMIT 20",params![base.identity,field(&v,"now")?])?;
+            let activity=rows(c,"SELECT json_object('path',a.path,'event',a.event,'at',a.at) FROM activity a JOIN spaces w ON a.space=w.id WHERE w.root=? AND w.removed=0 ORDER BY seq DESC LIMIT 50",[&base.identity])?;
             return Ok(json!({"counts":counts,"deadlines":deadlines,"activity":activity}));
         }
         "preference" => {
@@ -69,28 +69,15 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             crate::backups::restore(c, field(&v, "name")?)?;
         }
         "state" => return state(c),
-        "choose" => {
-            if let Some(p) = rfd::FileDialog::new()
-                .set_title(if preference(c, "language", "en-US")? == "ro-RO" {
-                    "Alege dosarul academic"
-                } else {
-                    "Choose your library folder"
-                })
-                .pick_folder()
-            {
-                initialize(c, &p)?;
-                scan(c)?;
-            }
-        }
         "scan" => scan(c)?,
         "create" => {
-            let base = root(c)?;
-            let p = base.join(name(field(&v, "name")?)?);
+            let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            let base = workspace(&tx)?;
+            let p = base.path.join(name(field(&v, "name")?)?);
             let kind = field(&v, "kind")?;
             if !["materie", "proiect"].contains(&kind) {
                 return Err("error.preference".into());
             }
-            let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             if !p.try_exists()? {
                 fs::create_dir(&p)?;
             }
@@ -98,14 +85,11 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             if fs::symlink_metadata(&p)?.file_attributes() & 0x400 != 0 || !p.is_dir() {
                 return Err("error.invalidFolder".into());
             }
-            scoped(&base, &p)?;
+            scoped(&base.path, &p)?;
             let previous: Option<bool> = tx
                 .query_row(
                     "SELECT removed FROM spaces WHERE root=? AND fid=?",
-                    params![
-                        base.to_string_lossy(),
-                        format!("{:?}", file_id::get_file_id(&p)?)
-                    ],
+                    params![base.identity, format!("{:?}", file_id::get_file_id(&p)?)],
                     |r| r.get(0),
                 )
                 .optional()?;
@@ -113,19 +97,20 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
                 return Err("error.conflict".into());
             }
             let sid = register(&tx, &base, &p)?;
+            starters(&tx, &p, &sid)?;
             tx.execute(
                 "UPDATE spaces SET kind=?,removed=0,archived=0 WHERE id=?",
                 params![kind, sid],
             )?;
             tx.commit()?;
-            scan(c)?;
+            return Ok(json!(sid));
         }
         "list" => {
-            let base = root(c)?;
+            let base = workspace(c)?;
             if !exists(
                 c,
                 "SELECT 1 FROM spaces WHERE root=? AND id=? AND removed=0",
-                params![base.to_string_lossy(), s],
+                params![base.identity, s],
             )? {
                 return Err("error.workspace".into());
             }
@@ -134,8 +119,8 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             return Ok(json!({"docs":docs,"entries":entries}));
         }
         "next" => {
-            let base = root(c)?;
-            return Ok(c.query_row("SELECT json_object('id',d.id,'path',d.path) FROM docs d JOIN spaces w ON w.id=d.space WHERE w.root=? AND w.archived=0 AND w.removed=0 AND d.state='pending' AND d.id NOT IN (SELECT value FROM json_each(?2) WHERE type='text') ORDER BY d.rowid LIMIT 1",params![base.to_string_lossy(),v["deferred"].to_string()],|r|r.get::<_,String>(0)).optional()?.map(|j|serde_json::from_str(&j)).transpose()?.unwrap_or(Value::Null));
+            let base = workspace(c)?;
+            return Ok(c.query_row("SELECT json_object('id',d.id,'path',d.path) FROM docs d JOIN spaces w ON w.id=d.space WHERE w.root=? AND w.archived=0 AND w.removed=0 AND d.state='pending' AND d.id NOT IN (SELECT value FROM json_each(?2) WHERE type='text') ORDER BY d.rowid LIMIT 1",params![base.identity,v["deferred"].to_string()],|r|r.get::<_,String>(0)).optional()?.map(|j|serde_json::from_str(&j)).transpose()?.unwrap_or(Value::Null));
         }
         "bytes" => return Ok(json!(bytes(c, d)?)),
         "hash" => {
@@ -235,18 +220,18 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             scan(c)?;
         }
         "archive" | "restore" | "delete" => {
-            let base = root(c)?;
+            let base = workspace(c)?;
             if op == "delete" && v["confirm"] != true {
                 return Err("error.remove".into());
             }
             c.execute(
                 "UPDATE spaces SET removed=?,archived=? WHERE id=? AND root=?",
-                params![op == "delete", op == "archive", s, base.to_string_lossy()],
+                params![op == "delete", op == "archive", s, base.identity],
             )?;
         }
         "up" | "down" => {
             space(c, s)?;
-            let base = root(c)?;
+            let base = workspace(c)?;
             let tx = c.transaction()?;
             let pos: i64 = tx.query_row("SELECT pos FROM spaces WHERE id=?", [s], |r| r.get(0))?;
             let cmp = if op == "up" {
@@ -254,7 +239,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             } else {
                 "> ? ORDER BY pos ASC"
             };
-            let next=tx.query_row(&format!("SELECT id,pos FROM spaces WHERE removed=0 AND root=? AND pos {cmp} LIMIT 1"),params![base.to_string_lossy(),pos],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).optional()?;
+            let next=tx.query_row(&format!("SELECT id,pos FROM spaces WHERE removed=0 AND root=? AND pos {cmp} LIMIT 1"),params![base.identity,pos],|r|Ok((r.get::<_,String>(0)?,r.get::<_,i64>(1)?))).optional()?;
             if let Some((other, n)) = next {
                 tx.execute("UPDATE spaces SET pos=? WHERE id=?", params![pos, other])?;
                 tx.execute("UPDATE spaces SET pos=? WHERE id=?", params![n, s])?;

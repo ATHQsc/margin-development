@@ -1,4 +1,4 @@
-MARGIN 0.1.2 — Windows development
+MARGIN 0.1.3 — Windows development
 
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
@@ -10,17 +10,20 @@ Run the following commands in the directory containing package.json:
   npm ci
   npm run tauri dev
 
-Leave the terminal open while using the app. Press Ctrl+C to stop. Choose a dedicated development library folder. The debug application uses a separate MarginDevelopment.Dev database under LocalAppData. It reads and indexes whichever library you explicitly select.
+Leave the terminal open while using the app. Press Ctrl+C to stop. Choose New workspace, enter its name, then select the parent folder where Margin should create it. Choose New project to add a project. To reuse an earlier library, choose Open existing workspace and select its root folder. The debug application uses a separate MarginDevelopment.Dev database under LocalAppData. It reads and indexes whichever library you explicitly select.
 
 Tests:
   npm test -- --run
   npm run build
   cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-Desktop regression checks (temporary synthetic libraries):
+Desktop regression checks use temporary synthetic libraries and the Windows .NET Framework 4.x UI Automation tools to select a test folder in the native picker:
   npm run tauri -- build --debug --no-bundle
   node scripts/desktop-check.mjs
   node scripts/desktop-check.mjs --audit
+  node scripts/workspace-picker-check.mjs
+
+The last check uses headless Microsoft Edge and exercises duplicate submission, cancellation and explicit retry without opening a native picker.
 
 Production compilation from source:
   npm run tauri -- build --no-bundle

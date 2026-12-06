@@ -7,12 +7,68 @@ mod watch;
 use serde_json::Value;
 use std::path::PathBuf;
 use tauri::Manager;
+fn user_error(error: Box<dyn std::error::Error + Send + Sync>) -> String {
+    if let Some(io) = error.downcast_ref::<std::io::Error>() {
+        match io.kind() {
+            std::io::ErrorKind::NotFound => return "error.pathUnavailable".into(),
+            std::io::ErrorKind::PermissionDenied => return "error.accessDenied".into(),
+            _ => {}
+        }
+    }
+    error.to_string()
+}
+fn select_workspace(
+    db: &mut rusqlite::Connection,
+    window: &tauri::Window,
+    create: bool,
+    args: &Value,
+) -> library::Result<Value> {
+    let title = match (
+        create,
+        library::preference(db, "language", "en-US")?.as_str(),
+    ) {
+        (true, "ro-RO") => "Alege unde salvezi spațiul de lucru",
+        (true, _) => "Choose where to save your workspace",
+        (false, "ro-RO") => "Deschide dosarul unui spațiu de lucru",
+        (false, _) => "Open an existing workspace folder",
+    };
+    let name = if create {
+        Some(library::name(args["name"].as_str().ok_or("error.name")?)?)
+    } else {
+        None
+    };
+    let Some(folder) = rfd::FileDialog::new()
+        .set_title(title)
+        .set_parent(window)
+        .pick_folder()
+    else {
+        return Ok(Value::Bool(false));
+    };
+    if let Some(name) = name {
+        library::create_workspace(db, &folder, name)?;
+    } else {
+        library::initialize(db, &folder)?;
+    }
+    Ok(Value::Bool(true))
+}
+
 #[tauri::command]
-async fn action(db: tauri::State<'_, PathBuf>, op: String, args: Value) -> Result<Value, String> {
+async fn action(
+    window: tauri::Window,
+    db: tauri::State<'_, PathBuf>,
+    op: String,
+    args: Value,
+) -> Result<Value, String> {
     let path = db.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut c = library::open(&path).map_err(|e| e.to_string())?;
-        commands::dispatch(&mut c, &op, args).map_err(|e| e.to_string())
+        match op.as_str() {
+            "newWorkspace" | "choose" => {
+                select_workspace(&mut c, &window, op == "newWorkspace", &args)
+            }
+            _ => commands::dispatch(&mut c, &op, args),
+        }
+        .map_err(user_error)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -27,7 +83,7 @@ async fn read_source(
         let c = library::open(&path).map_err(|e| e.to_string())?;
         library::bytes(&c, &doc)
             .map(tauri::ipc::Response::new)
-            .map_err(|e| e.to_string())
+            .map_err(user_error)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -54,12 +110,6 @@ fn main() {
             let path = dir.join("library.sqlite");
             let mut db = library::open(&path).map_err(std::io::Error::other)?;
             library::migrate(&mut db).map_err(std::io::Error::other)?;
-            #[cfg(debug_assertions)]
-            if std::env::var_os("MARGIN_TEST_PROFILE").is_some() && library::root(&db).is_err() {
-                let fixture = dir.join("Academic");
-                std::fs::create_dir_all(&fixture)?;
-                library::initialize(&mut { db }, &fixture).map_err(std::io::Error::other)?;
-            }
             let backup_path = path.clone();
             std::thread::spawn(move || {
                 if let Ok(c) = library::open(&backup_path) {

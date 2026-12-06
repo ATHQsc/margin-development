@@ -43,7 +43,7 @@ const labels: Record<string, string> = {
   Recapitulat: "ui.reviewed",
   Evaluat: "ui.assessed",
   "Căutare și comenzi": "ui.searchAndCommands",
-  "Spațiu nou": "ui.newWorkspace",
+  "Spațiu nou": "ui.newProject",
   Redenumește: "ui.rename",
   "Dosar nou": "ui.newFolder",
   "Elimină spațiul": "ui.removeWorkspace",

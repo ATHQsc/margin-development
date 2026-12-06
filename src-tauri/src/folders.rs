@@ -8,7 +8,7 @@ use std::{
 };
 fn nested(c: &Connection, path: &Path) -> Result<bool> {
     Ok(c.prepare(
-        "SELECT 1 FROM spaces WHERE root=(SELECT value FROM settings WHERE key='root') AND fid=?",
+        "SELECT 1 FROM spaces WHERE root=(SELECT value FROM settings WHERE key='workspaceFolderId') AND fid=?",
     )?
     .exists([format!("{:?}", file_id::get_file_id(path)?)])?)
 }

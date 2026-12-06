@@ -52,9 +52,9 @@ export async function checkInteractions(page, artifacts, profile) {
   assert.equal(await body.inputValue(), "Ciornă nesalvată · șț");
   await button("Bibliotecă").click();
   await button("Renunță la modificări").click();
-  const file = path.join(profile, "Academic/Română/Notițe/Referință.md");
+  const file = path.join(profile, "Academic/Română/Bibliotecă/Referință.md");
   await fs.writeFile(file, "Primul pasaj.");
-  await page.getByText("Indexat", { exact: true }).waitFor();
+  await page.locator("button.row").filter({ hasText: "Referință.md" }).getByText("Indexat", { exact: true }).waitFor();
   await page.getByPlaceholder("Caută în documente…").fill("Carpați");
   await page.getByText("Niciun rezultat", { exact: true }).waitFor();
   await fs.writeFile(file, "Munții Carpați și relieful montan.");

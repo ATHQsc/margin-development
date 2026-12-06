@@ -16,6 +16,7 @@ export type Snapshot = {
   language?: string;
   aiLanguage?: string;
   root: string | null;
+  missingRoot?: boolean;
   spaces: Space[];
 };
 export type Doc = {

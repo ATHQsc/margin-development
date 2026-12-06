@@ -1,3 +1,13 @@
+# v0.1.3 verification
+
+A temporary Windows profile exercised first launch, native folder selection, an empty workspace, English and Romanian projects and their six tab folders. The WebView2 test also verified PDF and DOCX exports, OCR and indexing, search, backups, restart persistence and recovery after a workspace became unavailable. Restoring the original folder recovered the project's saved memory. Inspected screenshots of setup and the project library.
+
+All 11 Rust tests passed, including legacy migration, single-volume root renames, replacement-folder isolation, original document IDs, nested folder protection and read-only discovery. The four frontend tests passed. A separate headless Edge regression test drives the built interface with a controlled picker response. Two submissions before a render invoked a single picker. Cancelling and waiting, or encountering an access error and waiting, left the picker closed. An explicit retry succeeded.
+
+On an isolated Windows desktop, the interaction audit checked draft cancellation and discard, keyboard focus, sidebar accessibility, reduced motion at three viewport sizes and live search after an edit. It reused an existing synthetic project without opening the picker. npm audit reported zero advisories.
+
+Built the debug and optimized Windows executables. The release executable reports product Margin, version 0.1.3 and publisher MarginDevelopment. All desktop tests used synthetic libraries. The application was not installed. The GitHub release distributes source. The local executable contains compiler paths specific to the build machine and stays in the local Windows package.
+
 # v0.1.2 verification
 
 Validated on 64-bit Windows with Node 26.14, Rust 1.100.1, MSVC and WebView2. Reinstalled project packages from the lockfile with npm ci. Launched npm run tauri dev with a temporary profile and verified the initial English workspace view. Built debug and optimized production executables without bundling or installation.

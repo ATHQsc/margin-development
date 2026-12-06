@@ -17,12 +17,25 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch("PRAGMA foreign_keys=ON")?;
     Ok(c)
 }
+pub struct WorkspaceRoot {
+    pub path: PathBuf,
+    pub identity: String,
+}
+fn selected_root(c: &Connection) -> Result<Option<WorkspaceRoot>> {
+    let saved: Option<(String,String)> = c.query_row("SELECT r.value,f.value FROM settings r,settings f WHERE r.key='root' AND f.key='workspaceFolderId'",[],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    Ok(saved.and_then(|(p, identity)| {
+        let path = PathBuf::from(p);
+        (path.is_dir()
+            && fid(&path).ok().as_ref() == Some(&identity)
+            && fs::read_dir(&path).is_ok())
+        .then_some(WorkspaceRoot { path, identity })
+    }))
+}
+pub fn workspace(c: &Connection) -> Result<WorkspaceRoot> {
+    selected_root(c)?.ok_or_else(|| "error.chooseWorkspace".into())
+}
 pub fn root(c: &Connection) -> Result<PathBuf> {
-    Ok(PathBuf::from(c.query_row(
-        "SELECT value FROM settings WHERE key='root'",
-        [],
-        |r| r.get::<_, String>(0),
-    )?))
+    Ok(workspace(c)?.path)
 }
 fn fid(path: &Path) -> Result<String> {
     Ok(format!("{:?}", file_id::get_file_id(path)?))
@@ -111,46 +124,112 @@ pub fn preference(c: &Connection, key: &str, fallback: &str) -> Result<String> {
     )
 }
 const EN: [&str; 6] = [
-    "Notes",
-    "Lessons",
-    "Resources",
+    "Library",
+    "Materials",
+    "Context",
     "Curriculum",
-    "Exercises",
-    "Generated Materials",
+    "Planner",
+    "Conversations",
 ];
 const RO: [&str; 6] = [
-    "Notițe",
-    "Lecții",
-    "Resurse",
+    "Bibliotecă",
+    "Materiale",
+    "Context",
     "Programă",
-    "Exerciții",
-    "Materiale generate",
+    "Planificare",
+    "Conversații",
 ];
+pub fn create_workspace(c: &mut Connection, parent: &Path, label: &str) -> Result<()> {
+    let path = parent.canonicalize()?.join(name(label)?);
+    select_workspace(c, &path, true)
+}
 pub fn initialize(c: &mut Connection, path: &Path) -> Result<()> {
-    let p = path.canonicalize()?;
-    c.execute(
-        "INSERT OR REPLACE INTO settings VALUES('root',?)",
-        [p.to_string_lossy()],
+    select_workspace(c, &path.canonicalize()?, false)
+}
+fn select_workspace(c: &mut Connection, path: &Path, create: bool) -> Result<()> {
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO settings SELECT 'workspaceRoot:'||f.value,r.value FROM settings f,settings r
+         WHERE f.key='workspaceFolderId' AND r.key='root'",
+        [],
     )?;
+    {
+        let mut query = tx.prepare(
+            "SELECT substr(key,length('workspaceRoot:')+1),value FROM settings WHERE key GLOB 'workspaceRoot:*'",
+        )?;
+        let known_roots =
+            query.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        for known in known_roots {
+            let (identity, prior) = known?;
+            let prior = Path::new(&prior);
+            if prior != path
+                && (path.starts_with(prior) || prior.starts_with(path))
+                && fid(prior).ok().as_ref() == Some(&identity)
+            {
+                return Err("error.workspaceOverlap".into());
+            }
+        }
+    }
+    if create {
+        match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err("error.conflict".into())
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    fs::read_dir(path)?;
+    let identity = fid(path)?;
+    let history_key = format!("workspaceRoot:{identity}");
+    let previous = preference(&tx, &history_key, "")?;
+    if !previous.is_empty() && Path::new(&previous) != path {
+        // Only this physical directory owns these rows. Keep document IDs (and the
+        // citations and project memory that reference them) when its location changes.
+        let current = path.to_string_lossy();
+        tx.execute(
+            "UPDATE docs SET path=?1||substr(path,length(?2)+1)
+             WHERE space IN (SELECT id FROM spaces WHERE root=?3)
+             AND substr(path,1,length(?2)+1)=?2||char(92)",
+            params![current, previous, identity],
+        )?;
+        tx.execute(
+            "UPDATE spaces SET path=?1||substr(path,length(?2)+1)
+             WHERE root=?3 AND substr(path,1,length(?2)+1)=?2||char(92)",
+            params![current, previous, identity],
+        )?;
+    }
+    tx.execute(
+        "INSERT OR REPLACE INTO settings VALUES('root',?1),('workspaceFolderId',?2),('workspaceRoot:'||?2,?1)",
+        params![path.to_string_lossy(), identity],
+    )?;
+    tx.commit()?;
     Ok(())
 }
-fn starters(c: &Connection, dir: &Path, workspace: &str) -> Result<()> {
+pub fn starters(c: &Connection, dir: &Path, workspace: &str) -> Result<()> {
     let folders = if preference(c, "language", "en-US")? == "ro-RO" {
         RO
     } else {
         EN
     };
     for (role, label) in [
-        "notes",
-        "lessons",
-        "resources",
-        "curriculum",
-        "exercises",
+        "library",
         "generated",
+        "context",
+        "curriculum",
+        "planner",
+        "conversations",
     ]
     .iter()
     .zip(folders)
     {
+        if exists(
+            c,
+            "SELECT 1 FROM folder_roles WHERE space=? AND role=?",
+            [workspace, *role],
+        )? {
+            continue;
+        }
         let mut p = dir.join(label);
         let mut suffix = 2;
         while let Ok(meta) = fs::symlink_metadata(&p) {
@@ -189,7 +268,7 @@ pub fn generated(c: &Connection, workspace: &str, dir: &Path) -> Result<PathBuf>
         return Err("error.generated".into());
     }
     // Existing v1 libraries always exported to this directory.
-    let p = dir.join(RO[5]);
+    let p = dir.join("Materiale generate");
     safe_dir(dir, &p)?;
     c.execute(
         "INSERT INTO folder_roles VALUES(?,?,?)",
@@ -197,43 +276,41 @@ pub fn generated(c: &Connection, workspace: &str, dir: &Path) -> Result<PathBuf>
     )?;
     Ok(p)
 }
-pub fn register(c: &Connection, root: &Path, path: &Path) -> Result<String> {
+pub fn register(c: &Connection, root: &WorkspaceRoot, path: &Path) -> Result<String> {
     let identity = fid(path)?;
     let label = path.file_name().unwrap().to_string_lossy();
-    let new = !exists(
-        c,
-        "SELECT 1 FROM spaces WHERE root=? AND fid=?",
-        params![root.to_string_lossy(), identity],
+    // v1/v2 groups used absolute root paths. Adopt a project only after finding
+    // its actual directory ID in the explicitly selected workspace.
+    c.execute(
+        "UPDATE OR IGNORE spaces SET root=? WHERE root=? AND fid=?",
+        params![root.identity, root.path.to_string_lossy(), identity],
     )?;
-    c.execute("INSERT INTO spaces(id,root,fid,path,name,pos) VALUES(?1,?2,?3,?4,?5,(SELECT coalesce(max(pos),0)+1 FROM spaces)) ON CONFLICT(root,fid) DO UPDATE SET path=excluded.path,name=excluded.name",params![id(),root.to_string_lossy(),identity,path.to_string_lossy(),label])?;
+    c.execute("INSERT INTO spaces(id,root,fid,path,name,pos) VALUES(?1,?2,?3,?4,?5,(SELECT coalesce(max(pos),0)+1 FROM spaces)) ON CONFLICT(root,fid) DO UPDATE SET path=excluded.path,name=excluded.name",params![id(),root.identity,identity,path.to_string_lossy(),label])?;
     let workspace: String = c.query_row(
         "SELECT id FROM spaces WHERE root=? AND fid=?",
-        params![root.to_string_lossy(), identity],
+        params![root.identity, identity],
         |r| r.get(0),
     )?;
-    if new {
-        starters(c, path, &workspace)?;
-    }
     Ok(workspace)
 }
 pub fn space(c: &Connection, id: &str) -> Result<PathBuf> {
-    let base = root(c)?;
+    let base = workspace(c)?;
     let (path, identity): (String, String) = c.query_row(
         "SELECT path,fid FROM spaces WHERE root=? AND id=? AND removed=0",
-        params![base.to_string_lossy(), id],
+        params![base.identity, id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let p = scoped(&base, Path::new(&path))?;
+    let p = scoped(&base.path, Path::new(&path))?;
     if fid(&p)? != identity {
         return Err("error.moved".into());
     }
     Ok(p)
 }
 pub fn scan(c: &mut Connection) -> Result<()> {
-    let base = root(c)?;
     let token = id();
     let tx = c.transaction()?;
-    for item in fs::read_dir(&base)? {
+    let base = workspace(&tx)?;
+    for item in fs::read_dir(&base.path)? {
         let p = item?.path();
         let m = fs::symlink_metadata(&p)?;
         if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
@@ -247,13 +324,13 @@ pub fn scan(c: &mut Connection) -> Result<()> {
         )? {
             continue;
         }
-        scan_dir(&tx, &p, &s, &token)?;
+        scan_dir(&tx, &base, &p, &s, &token)?;
     }
-    tx.execute("UPDATE docs SET state='missing' WHERE seen<>? AND space IN(SELECT id FROM spaces WHERE root=? AND archived=0 AND removed=0)",params![token,base.to_string_lossy()])?;
+    tx.execute("UPDATE docs SET state='missing' WHERE seen<>? AND space IN(SELECT id FROM spaces WHERE root=? AND archived=0 AND removed=0)",params![token,base.identity])?;
     tx.commit()?;
     Ok(())
 }
-fn scan_dir(c: &Connection, dir: &Path, s: &str, token: &str) -> Result<()> {
+fn scan_dir(c: &Connection, base: &WorkspaceRoot, dir: &Path, s: &str, token: &str) -> Result<()> {
     for item in fs::read_dir(dir)? {
         let path = item?.path();
         let m = fs::symlink_metadata(&path)?;
@@ -261,23 +338,22 @@ fn scan_dir(c: &Connection, dir: &Path, s: &str, token: &str) -> Result<()> {
             continue;
         }
         if m.is_dir() {
-            let base = root(c)?;
             let child = fid(&path)?;
             if exists(
                 c,
-                "SELECT 1 FROM spaces WHERE root=? AND fid=?",
-                params![base.to_string_lossy(), child],
+                "SELECT 1 FROM spaces WHERE root IN (?,?) AND fid=?",
+                params![base.identity, base.path.to_string_lossy(), child],
             )? {
-                let nested = register(c, &base, &path)?;
+                let nested = register(c, base, &path)?;
                 if !exists(
                     c,
                     "SELECT 1 FROM spaces WHERE id=? AND (archived OR removed)",
                     [&nested],
                 )? {
-                    scan_dir(c, &path, &nested, token)?;
+                    scan_dir(c, base, &path, &nested, token)?;
                 }
             } else {
-                scan_dir(c, &path, s, token)?;
+                scan_dir(c, base, &path, s, token)?;
             }
             continue;
         }
@@ -373,14 +449,26 @@ pub fn rows<P: Params>(c: &Connection, sql: &str, params: P) -> Result<Value> {
     Ok(Value::Array(out))
 }
 pub fn state(c: &Connection) -> Result<Value> {
-    let r = c
-        .query_row("SELECT value FROM settings WHERE key='root'", [], |r| {
-            r.get::<_, String>(0)
-        })
-        .optional()?;
-    let spaces=rows(c,"SELECT json_object('id',id,'name',name,'kind',kind,'archived',archived,'instructions',instructions,'memory',memory,'format',COALESCE((SELECT value FROM settings WHERE key='format:'||spaces.id),'docx')) FROM spaces WHERE root=? AND removed=0 ORDER BY pos,id",[&r])?;
+    let selected = selected_root(c)?;
+    let r = selected.as_ref().map(|root| root.path.to_string_lossy());
+    let group = selected.as_ref().map(|root| &root.identity);
+    let missing = r.is_none() && !preference(c, "workspaceFolderId", "")?.is_empty();
+    let mut spaces=rows(c,"SELECT json_object('path',path,'fid',fid,'id',id,'name',name,'kind',kind,'archived',archived,'instructions',instructions,'memory',memory,'format',COALESCE((SELECT value FROM settings WHERE key='format:'||spaces.id),'docx')) FROM spaces WHERE root=? AND removed=0 ORDER BY pos,id",[group])?;
+    if let Some(items) = spaces.as_array_mut() {
+        items.retain_mut(|item| {
+            let Some(fields) = item.as_object_mut() else {
+                return false;
+            };
+            let path = fields.remove("path").unwrap_or(Value::Null);
+            let identity = fields.remove("fid").unwrap_or(Value::Null);
+            path.as_str()
+                .and_then(|p| fid(Path::new(p)).ok())
+                .as_deref()
+                .is_some_and(|id| Some(id) == identity.as_str())
+        });
+    }
     Ok(
-        json!({"root":r,"spaces":spaces,"language":preference(c,"language","en-US")?,"aiLanguage":preference(c,"aiLanguage","auto")?}),
+        json!({"root":r,"missingRoot":missing,"spaces":spaces,"language":preference(c,"language","en-US")?,"aiLanguage":preference(c,"aiLanguage","auto")?}),
     )
 }
 

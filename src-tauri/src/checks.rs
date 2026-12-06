@@ -21,7 +21,7 @@ fn explorer_to_search_and_workspace_lifecycle() -> Result<()> {
     }
     let snapshot = state(&c)?;
     let s = snapshot["spaces"][0]["id"].clone();
-    let src = base.0.join("Română/Notes/Lecție.md");
+    let src = base.0.join("Română/Library/Lecție.md");
     fs::write(&src, "Țările române și cetățile.")?;
     scan(&mut c)?;
     let first = dispatch(&mut c, "next", json!({}))?;
@@ -124,7 +124,7 @@ fn backup_recovers_academic_state_and_keeps_originals() -> Result<()> {
         "context",
         json!({"space":s,"instructions":"","memory":"Editare"}),
     )?;
-    let original = root.join("Română/Notes/sursă.txt");
+    let original = root.join("Română/Library/sursă.txt");
     fs::write(&original, "Neschimbat")?;
     crate::backups::restore(&mut c, &backup)?;
     assert_eq!(state(&c)?["spaces"][0]["memory"], "Prima versiune");
@@ -190,7 +190,7 @@ fn nested_workspace_move_preserves_evidence_and_updates_modified_status() -> Res
     let spaces = state(&c)?;
     let s = spaces["spaces"][0]["id"].clone();
     let parent = spaces["spaces"][1]["id"].clone();
-    fs::write(folder.0.join("Română/Notes/Eseu.txt"), "Basmul cult")?;
+    fs::write(folder.0.join("Română/Library/Eseu.txt"), "Basmul cult")?;
     scan(&mut c)?;
     let d = dispatch(&mut c, "next", json!({}))?["id"].clone();
     let h = digest(b"Basmul cult");
@@ -225,7 +225,7 @@ fn nested_workspace_move_preserves_evidence_and_updates_modified_status() -> Res
             .len(),
         0
     );
-    let original = folder.0.join("Istorie/Română/Notes/Eseu.txt");
+    let original = folder.0.join("Istorie/Română/Library/Eseu.txt");
     fs::write(original, "Text suplimentar")?;
     scan(&mut c)?;
     let evidence = dispatch(&mut c, "evidence", json!({"space":s,"id":note}))?;
@@ -246,7 +246,7 @@ fn copying_one_document_does_not_starve_other_files() -> Result<()> {
     for label in ["Română", "Istorie"] {
         dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
     }
-    let dir = base.0.join("Română/Notes");
+    let dir = base.0.join("Română/Library");
     let path = dir.join("Primul.txt");
     fs::write(&path, "În curs")?;
     scan(&mut c)?;
@@ -305,12 +305,15 @@ fn legacy_upgrade_and_localized_roles_survive_reopen() -> Result<()> {
         "attach",
         json!({"id":"Conversații","space":"keep","doc":doc_id,"anchor":"§ 1"}),
     )?;
+    old.execute("DELETE FROM settings WHERE key='workspaceFolderId'", [])?;
     drop(old);
     let copy = base.0.join("migration.sqlite");
     fs::copy(&db, &copy)?;
     let mut c = open(&copy)?;
     migrate(&mut c)?;
     migrate(&mut c)?;
+    assert!(state(&c)?["root"].is_null());
+    initialize(&mut c, &root)?;
     scan(&mut c)?;
     let snap = state(&c)?;
     assert_eq!(snap["language"], "ro-RO");
@@ -359,23 +362,22 @@ fn legacy_upgrade_and_localized_roles_survive_reopen() -> Result<()> {
         json!({"key":"format","value":"pdf","space":sid}),
     )?;
     let dir = root.join("Biologie");
-    fs::rename(dir.join("Materiale generate"), dir.join("Exports"))?;
+    fs::rename(dir.join("Materiale"), dir.join("Exports"))?;
     let out = dispatch(
         &mut c,
         "export",
         json!({"space":sid,"name":"text.txt","bytes":[65]}),
     )?;
     assert!(out.as_str().unwrap().ends_with(r"Exports\text.txt"));
-    assert!(dir.join("Notițe").is_dir() && !dir.join("Notes").exists());
+    assert!(dir.join("Bibliotecă").is_dir() && !dir.join("Library").exists());
     let explorer = root.join("Botany");
     fs::create_dir(&explorer)?;
-    fs::write(explorer.join("Resources"), "original")?;
+    fs::write(explorer.join("Context"), "original")?;
     fs::write(explorer.join("specimen.txt"), "Știință")?;
     scan(&mut c)?;
     scan(&mut c)?;
-    assert!(explorer.join("Notes").is_dir());
-    assert!(explorer.join("Resources (2)").is_dir());
-    assert_eq!(fs::read_to_string(explorer.join("Resources"))?, "original");
+    assert_eq!(fs::read_dir(&explorer)?.count(), 2);
+    assert_eq!(fs::read_to_string(explorer.join("Context"))?, "original");
     drop(c);
     let c = open(&copy)?;
     let snap = state(&c)?;
@@ -411,5 +413,143 @@ fn explicit_workspace_management_preserves_identity() -> Result<()> {
     dispatch(&mut c, "delete", json!({"space":sid,"confirm":true}))?;
     dispatch(&mut c, "create", json!({"name":"B","kind":"materie"}))?;
     assert_eq!(state(&c)?["spaces"][0]["id"], sid);
+    Ok(())
+}
+
+#[test]
+fn first_run_recovery_and_project_layout() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let db = base.0.join("library.sqlite");
+    let mut c = open(&db)?;
+    migrate(&mut c)?;
+    let legacy = base.0.join("Legacy");
+    fs::create_dir(&legacy)?;
+    c.execute(
+        "INSERT INTO settings VALUES('root',?)",
+        [legacy.to_string_lossy()],
+    )?;
+    assert!(state(&c)?["root"].is_null());
+    assert!(dispatch(
+        &mut c,
+        "create",
+        json!({"name":"Do not create","kind":"proiect"})
+    )
+    .is_err());
+    assert_eq!(fs::read_dir(&legacy)?.count(), 0);
+    create_workspace(&mut c, &base.0, "My workspace")?;
+    let selected = root(&c)?;
+    assert!(state(&c)?["spaces"].as_array().unwrap().is_empty());
+    let project = dispatch(&mut c, "create", json!({"name":"Essays","kind":"proiect"}))?;
+    for folder in [
+        "Library",
+        "Materials",
+        "Context",
+        "Curriculum",
+        "Planner",
+        "Conversations",
+    ] {
+        assert!(selected.join("Essays").join(folder).is_dir());
+    }
+    assert_eq!(fs::read_dir(selected.join("Essays"))?.count(), 6);
+    assert!(create_workspace(&mut c, &base.0, "My workspace").is_err());
+    drop(c);
+    let mut c = open(&db)?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], project);
+    fs::rename(&selected, base.0.join("Temporarily offline"))?;
+    assert_eq!(state(&c)?["missingRoot"], true);
+    assert!(state(&c)?["spaces"].as_array().unwrap().is_empty());
+    create_workspace(&mut c, &base.0, "Replacement")?;
+    assert_ne!(root(&c)?, selected);
+    fs::rename(base.0.join("Temporarily offline"), &selected)?;
+    initialize(&mut c, &selected)?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], project);
+    Ok(())
+}
+
+#[test]
+fn nested_workspace_selection_preserves_the_active_workspace() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let db = base.0.join("library.sqlite");
+    let mut c = open(&db)?;
+    migrate(&mut c)?;
+    create_workspace(&mut c, &base.0, "One")?;
+    let first = root(&c)?;
+    let subfolder = first.join("A folder");
+    fs::create_dir(&subfolder)?;
+    // Earlier confirmed selections only saved the active root and its directory identity.
+    c.execute("DELETE FROM settings WHERE key GLOB 'workspaceRoot:*'", [])?;
+    create_workspace(&mut c, &base.0, "Two")?;
+    let second = root(&c)?;
+    drop(c);
+    let mut c = open(&db)?;
+    for rejected in [&subfolder, &base.0] {
+        assert_eq!(
+            initialize(&mut c, rejected).unwrap_err().to_string(),
+            "error.workspaceOverlap"
+        );
+        assert_eq!(root(&c)?, second);
+    }
+    assert_eq!(
+        create_workspace(&mut c, &subfolder, "Nested")
+            .unwrap_err()
+            .to_string(),
+        "error.workspaceOverlap"
+    );
+    assert!(!subfolder.join("Nested").exists());
+    initialize(&mut c, &first)?;
+    assert_eq!(root(&c)?, first);
+    Ok(())
+}
+
+#[test]
+fn moved_workspace_preserves_project_and_document_identity() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let db = base.0.join("library.sqlite");
+    let mut c = open(&db)?;
+    migrate(&mut c)?;
+    create_workspace(&mut c, &base.0, "Original")?;
+    let old = root(&c)?;
+    let project = dispatch(&mut c, "create", json!({"name":"Biology","kind":"proiect"}))?;
+    dispatch(
+        &mut c,
+        "context",
+        json!({"space":project,"instructions":"","memory":"first workspace"}),
+    )?;
+    fs::write(old.join("Biology/Library/Cells.md"), "Cells")?;
+    scan(&mut c)?;
+    let document = dispatch(&mut c, "next", json!({}))?["id"].clone();
+    assert!(document.is_string());
+    let renamed = base.0.join("Renamed");
+    fs::rename(&old, &renamed)?;
+    fs::create_dir(&old)?;
+    fs::create_dir(old.join("Biology"))?;
+    drop(c);
+    let mut c = open(&db)?;
+    assert_eq!(state(&c)?["missingRoot"], true);
+    initialize(&mut c, &old)?;
+    let overview = dispatch(&mut c, "overview", json!({"now":"2026-01-01"}))?;
+    assert_eq!(overview["counts"], json!([]));
+    assert_eq!(overview["activity"], json!([]));
+    scan(&mut c)?;
+    let other_project = state(&c)?["spaces"][0].clone();
+    assert_ne!(other_project["id"], project);
+    assert_eq!(other_project["memory"], "");
+    assert!(dispatch(&mut c, "list", json!({"space":project})).is_err());
+
+    initialize(&mut c, &renamed)?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], project);
+    assert_eq!(state(&c)?["spaces"][0]["memory"], "first workspace");
+    assert_eq!(bytes(&c, document.as_str().unwrap())?, b"Cells");
+    scan(&mut c)?;
+    assert_eq!(
+        dispatch(&mut c, "list", json!({"space":project}))?["docs"][0]["id"],
+        document
+    );
+    assert_eq!(state(&c)?["spaces"].as_array().unwrap().len(), 1);
+    initialize(&mut c, &old)?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], other_project["id"]);
     Ok(())
 }

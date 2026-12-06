@@ -1,8 +1,8 @@
 # Margin
 
-Margin is a local-first academic workspace for Windows. Select a library folder, create a subject or project, and add files through File Explorer. Margin indexes documents on your PC, including scanned text using English and Romanian OCR.
+Margin is a local-first academic workspace for Windows. On first launch, choose **New workspace**, give it a name and select its parent folder. Choose **New project** to add a project inside it. Each project has Library, Materials, Context, Curriculum, Planner and Conversations folders. To reuse an earlier library, choose **Open existing workspace**. Margin keeps its folder layout. Add documents through File Explorer. Indexing and English or Romanian OCR run on your PC.
 
-Each workspace has its own materials, curriculum, planner, conversation notes and memory. Materials can cite passages from indexed documents and export to PDF or DOCX. English and Romanian interfaces are available. AI is disconnected.
+Each project has its own materials, curriculum, planner, conversation notes and memory. Materials can cite passages from indexed documents and export to PDF or DOCX. English and Romanian interfaces are available. AI is disconnected.
 
 ## Running from source
 

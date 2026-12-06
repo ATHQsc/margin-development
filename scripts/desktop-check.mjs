@@ -1,7 +1,8 @@
+import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import { checkInteractions } from "./interaction-check.mjs";
 import { chromium } from "playwright-core";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -35,6 +36,33 @@ const launch = () =>
 let proc = launch();
 const artifacts = path.resolve("artifacts");
 await fs.mkdir(artifacts, { recursive: true });
+const runFile = promisify(execFile);
+const pickerTest = path.join(profile, "SelectTestFolder.exe");
+async function selectFolder(folder) {
+  if (!(await fs.stat(pickerTest).catch(() => null))) {
+    const framework = path.join(
+      process.env.SystemRoot,
+      "Microsoft.NET/Framework64/v4.0.30319",
+    );
+    const refs = ["WindowsBase", "UIAutomationTypes", "UIAutomationClient"].map(
+      (a) => "/reference:" + path.join(framework, "WPF", a + ".dll"),
+    );
+    await runFile(
+      path.join(framework, "csc.exe"),
+      [
+        "/nologo",
+        "/out:" + pickerTest,
+        ...refs,
+        path.resolve("scripts/SelectTestFolder.cs"),
+      ],
+      { windowsHide: true },
+    );
+  }
+  await runFile(pickerTest, [String(proc.pid), folder], {
+    windowsHide: true,
+    timeout: 25000,
+  });
+}
 async function attach() {
   let browser;
   for (let i = 0; i < 60 && !browser; i++) {
@@ -63,23 +91,36 @@ try {
   let p = await attach();
   if (!installedExecutable) {
     const button = (name) => p.getByRole("button", { name, exact: true });
-    await button("Create a workspace").waitFor();
-    assert.equal(await p.locator("nav button").count(), 0);
+    await button("New workspace").waitFor();
+    await p.screenshot({ path: path.join(artifacts, "workspace-setup.png") });
     await button("New workspace").click();
+    await p.getByLabel("Name", { exact: true }).fill("Academic");
+    await button("Choose location…").click();
+    await selectFolder(profile);
+    await button("New project").first().waitFor();
+    assert.equal(
+      await fs
+        .stat(path.join(profile, "Academic"))
+        .then((x) => x.isDirectory()),
+      true,
+    );
+    assert.equal(await p.locator("nav button").count(), 0);
+    await button("New project").first().click();
     await p.getByLabel("Name", { exact: true }).fill("Biology");
     await button("Confirm").click();
-    await button("Biology").click();
+    await p.getByRole("heading", { name: "Biology", exact: true }).waitFor();
+    assert.equal(await button("Biology").getAttribute("aria-current"), "page");
     const academic = path.join(profile, "Academic");
     assert.deepEqual(
       (await fs.readdir(path.join(academic, "Biology"))).sort(),
       [
+        "Library",
+        "Materials",
+        "Context",
         "Curriculum",
-        "Exercises",
-        "Generated Materials",
-        "Lessons",
-        "Notes",
-        "Resources",
-      ],
+        "Planner",
+        "Conversations",
+      ].sort(),
     );
     await p.screenshot({ path: path.join(artifacts, "library-en.png") });
     await button("Settings").click();
@@ -91,19 +132,19 @@ try {
       "en-US",
     );
     await p.keyboard.press("Escape");
-    await button("Spațiu nou").click();
+    await button("Proiect nou").click();
     await p.getByLabel("Nume", { exact: true }).fill("Română");
     await button("Confirmă").click();
-    await button("Română").click();
+    await p.getByRole("heading", { name: "Română", exact: true }).waitFor();
     assert.deepEqual(
       (await fs.readdir(path.join(academic, "Română"))).sort(),
       [
-        "Notițe",
-        "Lecții",
-        "Resurse",
+        "Bibliotecă",
+        "Materiale",
+        "Context",
         "Programă",
-        "Exerciții",
-        "Materiale generate",
+        "Planificare",
+        "Conversații",
       ].sort(),
     );
     await p.screenshot({ path: path.join(artifacts, "library-ro.png") });
@@ -115,7 +156,7 @@ try {
     await checkInteractions(p, artifacts, profile);
   } else if (installedExecutable) {
     await p
-      .getByRole("button", { name: "Choose library folder", exact: true })
+      .getByRole("button", { name: "New workspace", exact: true })
       .waitFor();
     await p.screenshot({ path: path.join(artifacts, "prima-lansare.png") });
     console.log(
@@ -134,7 +175,7 @@ try {
     });
     await p.getByRole("heading", { name: "Română", exact: true }).waitFor();
     await fs.writeFile(
-      path.join(profile, "Academic/Română/Notițe/Lecție.md"),
+      path.join(profile, "Academic/Română/Bibliotecă/Lecție.md"),
       "Țările române și cetățile medievale.",
     );
     await p.getByText("Indexat", { exact: true }).first().waitFor();
@@ -147,7 +188,7 @@ try {
       .click();
     await p.getByPlaceholder("Caută în documente…").fill("");
     await p.screenshot({ path: path.join(artifacts, "biblioteca.png") });
-    await p.getByRole("button", { name: "Spațiu nou", exact: true }).click();
+    await p.getByRole("button", { name: "Proiect nou", exact: true }).click();
     await p.getByLabel("Nume", { exact: true }).fill("Pregătire admitere");
     await p.getByRole("button", { name: "Confirmă" }).click();
     await p
@@ -243,7 +284,7 @@ try {
     await p.getByText("Formule", { exact: true }).waitFor();
     await p.getByRole("button", { name: "Română", exact: true }).click();
     await p.getByRole("button", { name: "Bibliotecă", exact: true }).click();
-    const original = path.join(profile, "Academic/Română/Notițe/Lecție.md");
+    const original = path.join(profile, "Academic/Română/Bibliotecă/Lecție.md");
     await fs.writeFile(original, "Domnitorul Mircea și documentul revizuit.");
     await fs.copyFile(original, path.join(profile, "Academic/Română/Copie.md"));
     await p.getByText("Indexat", { exact: true }).nth(1).waitFor();
@@ -263,16 +304,16 @@ try {
     await p.locator("button.row").filter({ hasText: "revizuit" }).waitFor();
     assert.ok(
       (
-        await fs.stat(path.join(profile, "Academic/Română/Notițe"))
+        await fs.stat(path.join(profile, "Academic/Română/Bibliotecă"))
       ).isDirectory(),
     );
-    await p.getByRole("button", { name: "New workspace", exact: true }).click();
+    await p.getByRole("button", { name: "New project", exact: true }).click();
     await p.getByLabel("Name", { exact: true }).fill("Design");
     await p.getByRole("button", { name: "Confirm", exact: true }).click();
     await p.getByRole("button", { name: "Design", exact: true }).waitFor();
     assert.ok(
       (
-        await fs.stat(path.join(profile, "Academic/Design/Notes"))
+        await fs.stat(path.join(profile, "Academic/Design/Library"))
       ).isDirectory(),
     );
     console.log(
@@ -280,6 +321,31 @@ try {
     );
     console.log(
       "PASS process restart, modified-source indexing and duplicate suppression",
+    );
+    proc.kill();
+    await new Promise((resolve) => proc.once("exit", resolve));
+    const originalWorkspace = path.join(profile, "Academic");
+    const disconnected = path.join(profile, "disconnected");
+    await fs.rename(originalWorkspace, disconnected);
+    proc = launch();
+    p = await attach();
+    await p.getByText(/^Your workspace folder is unavailable/).waitFor();
+    assert.equal(await p.getByText(/os error 3/i).count(), 0);
+    await fs.rename(disconnected, originalWorkspace);
+    await p
+      .getByRole("button", { name: "Open existing workspace", exact: true })
+      .click();
+    await selectFolder(originalWorkspace);
+    await p
+      .getByRole("button", { name: "Pregătire admitere", exact: true })
+      .click();
+    await p.getByRole("button", { name: "Context", exact: true }).click();
+    assert.equal(
+      await p.getByLabel("Persistent memory").inputValue(),
+      "Prefer explicații în pași.",
+    );
+    console.log(
+      "PASS missing workspace recovery in the native interface, including existing project memory",
     );
   }
 } finally {

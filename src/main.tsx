@@ -90,7 +90,8 @@ function App() {
   live.current = chosen;
   const [instructions, I] = useState(""),
     [memory, Y] = useState("");
-  const [kind, K] = useState("materie");
+  const [selectingFolder, setSelectingFolder] = useState(false);
+  const pickerPending = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -140,6 +141,10 @@ function App() {
       F("");
       await fn();
     } catch (e) {
+      if (String(e) === "error.chooseWorkspace") {
+        G("");
+        await refresh();
+      }
       F(message(e));
     }
   }
@@ -198,7 +203,10 @@ function App() {
           if (!off && (busy || scanned)) await contents(live.current);
         }
       } catch (e) {
-        if (!off) F(message(e));
+        if (!off) {
+          await refresh();
+          if (!off) F(message(e));
+        }
       } finally {
         if (!off) {
           W(false);
@@ -239,6 +247,7 @@ function App() {
           ? document.activeElement
           : null;
     G(d);
+    F("");
     V(v);
     M("");
   }
@@ -248,8 +257,55 @@ function App() {
     await contents(chosen);
     G("");
   }
+  async function chooseWorkspace(create: boolean) {
+    if (pickerPending.current) return;
+    pickerPending.current = true;
+    setSelectingFolder(true);
+    try {
+      if (
+        !(await call<boolean>(
+          create ? "newWorkspace" : "choose",
+          create ? { name: value.trim() } : {},
+        ))
+      ) {
+        G("");
+        return;
+      }
+      C("");
+      A(null);
+      P(null);
+      O(false);
+      R(false);
+      T(tabs[0]);
+      G("");
+      M("");
+      F("");
+      await refresh();
+    } finally {
+      pickerPending.current = false;
+      setSelectingFolder(false);
+    }
+  }
   async function submit() {
-    if (dialog === "Spațiu nou") await action("create", { name: value, kind });
+    if (dialog === "newWorkspace") {
+      await chooseWorkspace(true);
+      return;
+    }
+    if (dialog === "Spațiu nou") {
+      const project = await call<string>("create", {
+        name: value.trim(),
+        kind: "proiect",
+      });
+      await refresh();
+      A(null);
+      P(null);
+      O(false);
+      R(false);
+      T(tabs[0]);
+      C(project);
+      G("");
+      return;
+    }
     if (dialog === "Redenumește") await action("rename", { name: value });
     if (dialog === "Dosar nou") await action("folder", { name: value });
     if (dialog === "Elimină spațiul") {
@@ -313,16 +369,18 @@ function App() {
             {tr("ui.overview")}{" "}
           </button>
         )}
-        <div className="sidehead">
-          <span>{tr("ui.workspaces")}</span>
-          <button
-            aria-label={tr("ui.newWorkspace")}
-            disabled={!snap.root}
-            onClick={() => open("Spațiu nou")}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
+        {snap.root && (
+          <div className="sidehead">
+            <span>{tr("ui.workspaces")}</span>
+            <button
+              aria-label={tr("ui.newProject")}
+              disabled={!snap.root}
+              onClick={() => navigate(() => open("Spațiu nou"))}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        )}
         <nav>
           {shown.map((s) => (
             <button
@@ -357,16 +415,29 @@ function App() {
               {tr("ui.backups")}{" "}
             </button>
           )}
-          <button onClick={() => R(!arch)}>
-            <Archive size={16} />
-            {arch ? tr("ui.activeWorkspaces") : tr("ui.archive")}
-          </button>
-          <button
-            onClick={() => navigate(() => void run(() => action("choose")))}
-          >
-            <FolderOpen size={16} />
-            {snap.root ? tr("ui.changeFolder") : tr("ui.chooseFolder")}
-          </button>
+          {snap.root && (
+            <button onClick={() => R(!arch)}>
+              <Archive size={16} />
+              {arch ? tr("ui.activeWorkspaces") : tr("ui.archive")}
+            </button>
+          )}
+          {snap.root && (
+            <>
+              <button onClick={() => navigate(() => open("newWorkspace"))}>
+                <Plus size={16} />
+                {tr("ui.newWorkspace")}
+              </button>
+              <button
+                disabled={selectingFolder}
+                onClick={() =>
+                  navigate(() => void run(() => chooseWorkspace(false)))
+                }
+              >
+                <FolderOpen size={16} />
+                {tr("ui.openWorkspace")}
+              </button>
+            </>
+          )}
         </div>
       </aside>
       <main>
@@ -379,10 +450,12 @@ function App() {
           >
             <PanelLeft size={17} />
           </button>
-          <span>{tr("ui.academicWorkspace")}</span>
+          <span title={snap.root ?? undefined}>
+            {snap.root ? filename(snap.root) || snap.root : "Margin"}
+          </span>
           <ChevronRight size={14} />
           <strong>
-            {overview ? tr("ui.overview") : space?.name || tr("ui.myLibrary")}
+            {overview ? tr("ui.overview") : space?.name || tr("ui.workspaces")}
           </strong>
           <button
             className="command"
@@ -393,7 +466,7 @@ function App() {
             Ctrl K
           </button>
         </header>
-        {err && (
+        {err && !dialog && (
           <div role="alert" className="notice">
             {err}
             <button aria-label={tr("ui.dismissError")} onClick={() => F("")}>
@@ -411,13 +484,22 @@ function App() {
           <section className="welcome">
             <LibraryBig size={36} />
             <h1>{tr("ui.yourAcademicLibrary")}</h1>
-            <p>{tr("ui.chooseTheFolderWhereYouKeepYour")} </p>
-            <button
-              className="primary"
-              onClick={() => run(() => action("choose"))}
-            >
+            <p>
+              {tr(
+                snap.missingRoot
+                  ? "ui.workspaceUnavailable"
+                  : "ui.chooseTheFolderWhereYouKeepYour",
+              )}
+            </p>
+            <button className="primary" onClick={() => open("newWorkspace")}>
               <FolderOpen size={16} />
-              {tr("ui.chooseLibraryFolder")}{" "}
+              {tr("ui.newWorkspace")}
+            </button>
+            <button
+              disabled={selectingFolder}
+              onClick={() => run(() => chooseWorkspace(false))}
+            >
+              {tr("ui.openWorkspace")}
             </button>
           </section>
         ) : overview ? (
@@ -433,9 +515,9 @@ function App() {
           </section>
         ) : !space ? (
           <section>
-            <h1>{tr("ui.workspaces")}</h1>
+            <h1>{filename(snap.root) || snap.root}</h1>
             <button onClick={() => open("Spațiu nou")}>
-              {tr("ui.createAWorkspace")}{" "}
+              {tr("ui.newProject")}{" "}
             </button>
           </section>
         ) : (
@@ -859,7 +941,11 @@ function App() {
           }}
         >
           <div className="title">
-            <h2 id="modal-heading">{label(dialog)}</h2>
+            <h2 id="modal-heading">
+              {dialog === "newWorkspace"
+                ? tr("ui.newWorkspace")
+                : label(dialog)}
+            </h2>
             <button aria-label={tr("ui.close")} onClick={() => G("")}>
               <X size={18} />
             </button>
@@ -1118,22 +1204,19 @@ function App() {
                       onChange={(e) => V(e.target.value)}
                     />
                   </label>
-                  {dialog === "Spațiu nou" && (
-                    <label>
-                      {tr("ui.type")}{" "}
-                      <select value={kind} onChange={(e) => K(e.target.value)}>
-                        <option value="materie">{tr("ui.subject")}</option>
-                        <option value="proiect">{tr("ui.project")}</option>
-                      </select>
-                    </label>
-                  )}
                 </>
               )}
               <div className="actions">
                 <button type="button" onClick={() => G("")}>
                   {tr("ui.cancel")}{" "}
                 </button>
-                <button className="primary">{tr("ui.confirm")}</button>
+                <button className="primary" disabled={selectingFolder}>
+                  {tr(
+                    dialog === "newWorkspace"
+                      ? "ui.chooseLocation"
+                      : "ui.confirm",
+                  )}
+                </button>
               </div>
             </form>
           )}
