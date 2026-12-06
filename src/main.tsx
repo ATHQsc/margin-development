@@ -1,0 +1,1238 @@
+import { useTranslation } from "react-i18next";
+import {
+  message,
+  anchorLabel,
+  tr,
+  num,
+  label,
+  displayDate,
+  locale,
+  setLocale,
+} from "./i18n";
+import { Profile } from "./Profile";
+import { readSource, changed } from "./api";
+import { Evidence } from "./Evidence";
+import { CurriculumImport } from "./CurriculumImport";
+import { Folders } from "./Folders";
+import { Dashboard } from "./Dashboard";
+import { Backups } from "./Backups";
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  FolderOpen,
+  Search,
+  Plus,
+  ChevronRight,
+  Layers3,
+  MoreHorizontal,
+  Archive,
+  PanelLeft,
+  FileText,
+  NotebookPen,
+  SlidersHorizontal,
+  CalendarDays,
+  LibraryBig,
+  X,
+  ArrowLeft,
+  RefreshCw,
+} from "lucide-react";
+import {
+  call,
+  filename,
+  type Snapshot,
+  type Doc,
+  type Entry,
+  type Page,
+  type Hit,
+} from "./api";
+import { indexNext, pdf } from "./extract";
+import { exportEntry } from "./export";
+import "./style.css";
+const tabs = [
+  "Bibliotecă",
+  "Materiale",
+  "Context",
+  "Programă",
+  "Planificare",
+  "Conversații",
+];
+const MathPreview = React.lazy(() => import("./MathPreview"));
+const steps = [
+  "Materiale lipsă",
+  "Materiale disponibile",
+  "Materiale pregătite",
+  "În studiu",
+  "Recapitulat",
+  "Evaluat",
+];
+function App() {
+  useTranslation();
+  const [snap, S] = useState<Snapshot>({ root: null, spaces: [] }),
+    [chosen, C] = useState(""),
+    [docs, D] = useState<Doc[]>([]),
+    [entries, E] = useState<Entry[]>([]),
+    [tab, T] = useState(tabs[0]),
+    [q, Q] = useState(""),
+    [hits, H] = useState<Hit[]>([]),
+    [err, F] = useState(""),
+    [msg, M] = useState(""),
+    [dialog, G] = useState(""),
+    [value, V] = useState(""),
+    [edit, A] = useState<Entry | null>(null),
+    [view, P] = useState<Doc | null>(null),
+    [arch, R] = useState(false),
+    [side, B] = useState(true),
+    [working, W] = useState(false);
+  const [overview, O] = useState(false),
+    [anchor, U] = useState("");
+  const space = snap.spaces.find((x) => x.id === chosen),
+    live = useRef(chosen);
+  live.current = chosen;
+  const [instructions, I] = useState(""),
+    [memory, Y] = useState("");
+  const [kind, K] = useState("materie");
+  const search = useRef<HTMLInputElement>(null);
+  const modal = useRef<HTMLDialogElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const dialogOpen = Boolean(dialog);
+  React.useLayoutEffect(() => {
+    if (!dialogOpen || !modal.current) return;
+    const element = modal.current;
+    element.showModal();
+    return () => {
+      element.close();
+      returnFocus.current?.focus({ preventScroll: true });
+    };
+  }, [dialogOpen]);
+  const refreshSequence = useRef(0);
+  async function refresh() {
+    const request = ++refreshSequence.current;
+    const next = await call<Snapshot>("state");
+    if (request !== refreshSequence.current) return;
+    await setLocale(next.language ?? "en-US");
+    S(next);
+    C((old) =>
+      next.spaces.some((x) => x.id === old)
+        ? old
+        : next.spaces.find((x) => !x.archived)?.id || "",
+    );
+  }
+  async function setPreference(key: string, value: string) {
+    await call("preference", { key, value, space: chosen });
+    if (key === "language") {
+      M("");
+      F("");
+    }
+    await refresh();
+  }
+  async function contents(id: string) {
+    if (!id) return;
+    const data = await call<{ docs: Doc[]; entries: Entry[] }>("list", {
+      space: id,
+    });
+    if (live.current === id) {
+      D(data.docs);
+      E(data.entries);
+    }
+  }
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      F("");
+      await fn();
+    } catch (e) {
+      F(message(e));
+    }
+  }
+  useEffect(() => {
+    void run(refresh);
+    const key = (e: KeyboardEvent) => {
+      if (
+        e.ctrlKey &&
+        e.key.toLowerCase() === "k" &&
+        !e.repeat &&
+        !modal.current
+      ) {
+        e.preventDefault();
+        open("Căutare și comenzi");
+      }
+      if (e.key === "Escape" && !modal.current && !e.defaultPrevented) P(null);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => {
+    D([]);
+    E([]);
+    H([]);
+    P(null);
+    A(null);
+    Q("");
+    void run(() => contents(chosen));
+  }, [chosen]);
+  useEffect(() => {
+    I(space?.instructions || "");
+    Y(space?.memory || "");
+  }, [space?.id, space?.instructions, space?.memory]);
+  useEffect(() => {
+    if (!snap.root) return;
+    let off = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let lastScan = 0;
+    async function tick() {
+      let busy = false;
+      let scanned = false;
+      try {
+        if (
+          Date.now() - lastScan > 60000 ||
+          (await changed().catch(() => true))
+        ) {
+          await call("scan");
+          scanned = true;
+          lastScan = Date.now();
+          await refresh();
+        }
+        if (!off) {
+          busy = await indexNext(() => {
+            if (!off) W(true);
+          });
+          if (!off && (busy || scanned)) await contents(live.current);
+        }
+      } catch (e) {
+        if (!off) F(message(e));
+      } finally {
+        if (!off) {
+          W(false);
+          timer = setTimeout(tick, busy ? 100 : 3500);
+        }
+      }
+    }
+    void tick();
+    return () => {
+      off = true;
+      clearTimeout(timer);
+    };
+  }, [snap.root]);
+  useEffect(() => {
+    let stale = false;
+    if (!q.trim() || !chosen) {
+      H([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      call<Hit[]>("search", { space: chosen, query: q })
+        .then((r) => {
+          if (!stale) H(r);
+        })
+        .catch((e) => {
+          if (!stale) F(message(e));
+        });
+    }, 150);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [q, chosen, docs]);
+  function open(d: string, v = "") {
+    if (!modal.current)
+      returnFocus.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    G(d);
+    V(v);
+    M("");
+  }
+  async function action(op: string, args: Record<string, unknown> = {}) {
+    await call(op, { space: chosen, ...args });
+    await refresh();
+    await contents(chosen);
+    G("");
+  }
+  async function submit() {
+    if (dialog === "Spațiu nou") await action("create", { name: value, kind });
+    if (dialog === "Redenumește") await action("rename", { name: value });
+    if (dialog === "Dosar nou") await action("folder", { name: value });
+    if (dialog === "Elimină spațiul") {
+      await call("delete", { space: chosen, confirm: true });
+      C("");
+      G("");
+      await refresh();
+    }
+    if (dialog === "Șterge înregistrarea") {
+      await action("removeEntry", { id: edit?.id, confirm: true });
+      A(null);
+    }
+  }
+  const savedEntry = entries.find((e) => e.id === edit?.id);
+  const draftDirty = Boolean(
+    edit &&
+    (edit.title !== (savedEntry?.title ?? "") ||
+      edit.body !== (savedEntry?.body ?? (tab === "Programă" ? steps[0] : ""))),
+  );
+  const pendingNavigation = useRef<(() => void) | null>(null);
+  function navigate(fn: () => void) {
+    if (draftDirty) {
+      pendingNavigation.current = fn;
+      open("Modificări nesalvate");
+      return;
+    }
+    fn();
+  }
+  const [folder, setFolder] = useState("");
+  useEffect(() => setFolder(""), [chosen]);
+  const visibleDocs = folder
+    ? docs.filter((d) =>
+        d.path.includes("\\" + space?.name + "\\" + folder + "\\"),
+      )
+    : docs;
+  const shownDocs = [...visibleDocs].sort((a, b) =>
+    a.path.localeCompare(b.path, locale(), { numeric: true }),
+  );
+  const filtered = entries.filter((e) => e.kind === tab);
+  const shown = snap.spaces.filter((s) => Boolean(s.archived) === arch);
+  return (
+    <div className={"app " + (side ? "" : "compact")}>
+      <aside id="workspace-sidebar" inert={!side}>
+        <div className="brand">
+          <span aria-hidden="true" className="monogram">
+            M
+          </span>
+          <b>Margin</b>
+        </div>
+        {snap.root && (
+          <button
+            aria-current={overview ? "page" : undefined}
+            className="overview"
+            onClick={() =>
+              navigate(() => {
+                A(null);
+                O(true);
+              })
+            }
+          >
+            {tr("ui.overview")}{" "}
+          </button>
+        )}
+        <div className="sidehead">
+          <span>{tr("ui.workspaces")}</span>
+          <button
+            aria-label={tr("ui.newWorkspace")}
+            disabled={!snap.root}
+            onClick={() => open("Spațiu nou")}
+          >
+            <Plus size={16} />
+          </button>
+        </div>
+        <nav>
+          {shown.map((s) => (
+            <button
+              key={s.id}
+              aria-current={!overview && chosen === s.id ? "page" : undefined}
+              onClick={() =>
+                navigate(() => {
+                  O(false);
+                  C(s.id);
+                })
+              }
+            >
+              <Layers3 size={16} />
+              {s.name}
+            </button>
+          ))}
+        </nav>
+        <div className="bottom">
+          <button onClick={() => open("Setări")}>
+            <SlidersHorizontal size={16} />
+            {tr("ui.settings")}
+          </button>
+          {snap.root && (
+            <button onClick={() => open("Profil academic")}>
+              <SlidersHorizontal size={16} />
+              {tr("ui.academicProfile")}{" "}
+            </button>
+          )}
+          {snap.root && (
+            <button onClick={() => open("Copii de siguranță")}>
+              <Layers3 size={16} />
+              {tr("ui.backups")}{" "}
+            </button>
+          )}
+          <button onClick={() => R(!arch)}>
+            <Archive size={16} />
+            {arch ? tr("ui.activeWorkspaces") : tr("ui.archive")}
+          </button>
+          <button
+            onClick={() => navigate(() => void run(() => action("choose")))}
+          >
+            <FolderOpen size={16} />
+            {snap.root ? tr("ui.changeFolder") : tr("ui.chooseFolder")}
+          </button>
+        </div>
+      </aside>
+      <main>
+        <header>
+          <button
+            aria-controls="workspace-sidebar"
+            aria-expanded={side}
+            aria-label={tr("ui.toggleSidebar")}
+            onClick={() => B(!side)}
+          >
+            <PanelLeft size={17} />
+          </button>
+          <span>{tr("ui.academicWorkspace")}</span>
+          <ChevronRight size={14} />
+          <strong>
+            {overview ? tr("ui.overview") : space?.name || tr("ui.myLibrary")}
+          </strong>
+          <button
+            className="command"
+            aria-label={tr("ui.searchAndCommands")}
+            onClick={() => open("Căutare și comenzi")}
+          >
+            <Search size={16} />
+            Ctrl K
+          </button>
+        </header>
+        {err && (
+          <div role="alert" className="notice">
+            {err}
+            <button aria-label={tr("ui.dismissError")} onClick={() => F("")}>
+              <X size={15} />
+            </button>
+          </div>
+        )}
+        {msg && (
+          <div role="status" className="notice">
+            {msg}
+            <button onClick={() => M("")}>{tr("ui.close")}</button>
+          </div>
+        )}
+        {!snap.root ? (
+          <section className="welcome">
+            <LibraryBig size={36} />
+            <h1>{tr("ui.yourAcademicLibrary")}</h1>
+            <p>{tr("ui.chooseTheFolderWhereYouKeepYour")} </p>
+            <button
+              className="primary"
+              onClick={() => run(() => action("choose"))}
+            >
+              <FolderOpen size={16} />
+              {tr("ui.chooseLibraryFolder")}{" "}
+            </button>
+          </section>
+        ) : overview ? (
+          <section>
+            <Dashboard
+              spaces={snap.spaces}
+              go={(id) => {
+                C(id);
+                O(false);
+                T(tabs[0]);
+              }}
+            />
+          </section>
+        ) : !space ? (
+          <section>
+            <h1>{tr("ui.workspaces")}</h1>
+            <button onClick={() => open("Spațiu nou")}>
+              {tr("ui.createAWorkspace")}{" "}
+            </button>
+          </section>
+        ) : (
+          <section>
+            <div className="title">
+              <div>
+                <small>
+                  {space.kind === "proiect"
+                    ? tr("ui.project")
+                    : tr("ui.workspace")}
+                  {space.archived ? " " + tr("ui.archived") : ""}
+                </small>
+                <h1>{space.name}</h1>
+              </div>
+              <button
+                aria-label={tr("ui.manageWorkspace")}
+                onClick={() => open("Gestionează spațiul")}
+              >
+                <MoreHorizontal />
+              </button>
+            </div>
+            <div className="tabs">
+              {tabs.map((t) => (
+                <button
+                  key={t}
+                  aria-current={tab === t ? "page" : undefined}
+                  onClick={() => {
+                    if (t !== tab)
+                      navigate(() => {
+                        T(t);
+                        P(null);
+                        A(null);
+                      });
+                  }}
+                >
+                  {label(t)}
+                </button>
+              ))}
+            </div>
+            {tab === tabs[0] ? (
+              view ? (
+                <Reader
+                  key={view.id}
+                  doc={view}
+                  anchor={anchor}
+                  back={() => P(null)}
+                  retry={() =>
+                    run(async () => {
+                      await action("retry", { doc: view.id });
+                      P(null);
+                    })
+                  }
+                />
+              ) : (
+                <>
+                  <div className="toolbar">
+                    <label className="search">
+                      <Search size={16} />
+                      <input
+                        ref={search}
+                        value={q}
+                        placeholder={tr("ui.searchDocuments")}
+                        onChange={(e) => Q(e.target.value)}
+                      />
+                    </label>
+                    <button onClick={() => run(() => action("explore"))}>
+                      <FolderOpen size={16} />
+                      {tr("ui.openFolder")}{" "}
+                    </button>
+                  </div>
+                  <div className="subhead">
+                    <button onClick={() => open("Dosare")}>
+                      {q ? tr("ui.results") : folder || tr("ui.allFolders")} ▾
+                    </button>
+                    <span>{num(q ? hits.length : shownDocs.length)}</span>
+                  </div>
+                  {q
+                    ? hits.map((h, i) => (
+                        <button
+                          className="row"
+                          key={i}
+                          onClick={() => {
+                            U(h.anchor);
+                            P(docs.find((d) => d.id === h.doc) || null);
+                          }}
+                        >
+                          <FileText />
+                          <span>
+                            <b>
+                              {filename(
+                                docs.find((d) => d.id === h.doc)?.path || "",
+                              )}{" "}
+                              · {anchorLabel(h.anchor)}
+                            </b>
+                            <small>{h.text}</small>
+                          </span>
+                        </button>
+                      ))
+                    : shownDocs.map((d) => (
+                        <button
+                          className="row"
+                          key={d.id}
+                          onClick={() => {
+                            U("");
+                            P(d);
+                          }}
+                        >
+                          <FileText />
+                          <span>
+                            <b>{filename(d.path)}</b>
+                            <small>{d.path.split(/[\\/]/).slice(-2, -1)}</small>
+                          </span>
+                          <small>
+                            {
+                              (
+                                {
+                                  ready: tr("ui.indexed"),
+                                  error: tr("ui.needsReview"),
+                                  pending: tr("ui.pending"),
+                                } as Record<string, string>
+                              )[d.state]
+                            }
+                          </small>
+                        </button>
+                      ))}
+                  {((!q && !shownDocs.length) || (q && !hits.length)) && (
+                    <div className="empty">
+                      <LibraryBig />
+                      <h2>
+                        {q ? tr("ui.noResults") : tr("ui.yourFolderIsReady")}
+                      </h2>
+                      <p>
+                        {q
+                          ? tr("ui.tryAnotherWordOrCheckTheIndexing")
+                          : tr("ui.addDocumentsInFileExplorerTheyWill")}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )
+            ) : tab === "Context" ? (
+              <>
+                <h2>
+                  <SlidersHorizontal size={18} />
+                  {tr("ui.academicContext")}{" "}
+                </h2>
+                <label>
+                  {tr("ui.workspaceInstructions")}{" "}
+                  <textarea
+                    value={instructions}
+                    onChange={(e) => I(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {tr("ui.persistentMemory")}{" "}
+                  <textarea
+                    value={memory}
+                    onChange={(e) => Y(e.target.value)}
+                  />
+                </label>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    run(async () => {
+                      await action("context", { instructions, memory });
+                      M(tr("ui.contextSaved"));
+                    })
+                  }
+                >
+                  {tr("ui.saveContext")}{" "}
+                </button>
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      const profile = await call("profile");
+                      const payload = JSON.stringify(
+                        {
+                          space: space.name,
+                          instructions,
+                          memory,
+                          profile,
+                          responseLanguage: snap.aiLanguage ?? "auto",
+                          conversations: entries.filter(
+                            (e) => e.kind === "Conversații",
+                          ),
+                        },
+                        null,
+                        2,
+                      );
+                      M(
+                        tr("ui.exportedTo") +
+                          " " +
+                          (await call("export", {
+                            space: chosen,
+                            name: "Context-" + Date.now() + ".json",
+                            bytes: Array.from(
+                              new TextEncoder().encode(payload),
+                            ),
+                          })),
+                      );
+                    })
+                  }
+                >
+                  {tr("ui.exportMemory")}{" "}
+                </button>
+              </>
+            ) : edit ? (
+              <>
+                <div className="toolbar">
+                  <button onClick={() => navigate(() => A(null))}>
+                    <ArrowLeft size={16} />
+                    {tr("ui.back")}{" "}
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      run(async () => {
+                        if (!edit.title.trim())
+                          throw Error(tr("ui.enterATitle"));
+                        const id = await call<string>("save", {
+                          space: chosen,
+                          ...edit,
+                        });
+                        A({ ...edit, id });
+                        await contents(chosen);
+                        M(tr("ui.savedLocally"));
+                      })
+                    }
+                  >
+                    {tr("ui.save")}{" "}
+                  </button>
+                </div>
+                <label>
+                  {tr("ui.title")}{" "}
+                  <input
+                    value={edit.title}
+                    onChange={(e) => A({ ...edit, title: e.target.value })}
+                  />
+                </label>
+                {tab === "Programă" ? (
+                  <label>
+                    {tr("ui.status")}{" "}
+                    <select
+                      value={edit.body}
+                      onChange={(e) => A({ ...edit, body: e.target.value })}
+                    >
+                      {steps.map((s) => (
+                        <option key={s} value={s}>
+                          {label(s)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : tab === "Planificare" ? (
+                  <label>
+                    {tr("ui.dateAndTime")}{" "}
+                    <input
+                      type="datetime-local"
+                      value={edit.body}
+                      onChange={(e) => A({ ...edit, body: e.target.value })}
+                    />
+                  </label>
+                ) : (
+                  <label>
+                    {tab === "Conversații"
+                      ? tr("ui.conversationContext")
+                      : tr("ui.content")}
+                    <textarea
+                      className="editor"
+                      value={edit.body}
+                      onChange={(e) => A({ ...edit, body: e.target.value })}
+                    />
+                  </label>
+                )}
+                {tab === "Materiale" && edit.body.includes("$") && (
+                  <React.Suspense fallback={null}>
+                    <MathPreview body={edit.body} />
+                  </React.Suspense>
+                )}
+                <div className="actions">
+                  {tab === "Materiale" &&
+                    (space.format === "pdf"
+                      ? ["pdf", "docx"]
+                      : ["docx", "pdf"]
+                    ).map((fmt) => (
+                      <button
+                        key={fmt}
+                        onClick={() =>
+                          run(async () =>
+                            M(
+                              tr("ui.exportedTo") +
+                                " " +
+                                (await exportEntry(chosen, edit, fmt)),
+                            ),
+                          )
+                        }
+                      >
+                        {tr("ui.export")} {fmt.toUpperCase()}
+                      </button>
+                    ))}
+                  {edit.id && (
+                    <Evidence
+                      space={chosen}
+                      id={edit.id}
+                      docs={docs}
+                      open={(d, a) => {
+                        T(tabs[0]);
+                        U(a);
+                        P(d);
+                      }}
+                    />
+                  )}
+                  {edit.id && (
+                    <>
+                      <button
+                        onClick={() =>
+                          run(async () => {
+                            const versions = await call<
+                              { saved: string; body: string; title: string }[]
+                            >("versions", { space: chosen, id: edit.id });
+                            open(
+                              "Istoric",
+                              versions
+                                .map(
+                                  (x) =>
+                                    displayDate(
+                                      x.saved.replace(" ", "T") + "Z",
+                                    ) +
+                                    " · " +
+                                    x.title +
+                                    "\n" +
+                                    x.body,
+                                )
+                                .join("\n\n") || tr("ui.firstVersion"),
+                            );
+                          })
+                        }
+                      >
+                        {tr("ui.versionHistory")}{" "}
+                      </button>
+                      <button onClick={() => open("Șterge înregistrarea")}>
+                        {tr("ui.delete")}{" "}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="toolbar">
+                  <h2>
+                    {tab === "Planificare" ? <CalendarDays /> : <NotebookPen />}
+                    {label(tab)}
+                  </h2>
+                  <button
+                    onClick={() =>
+                      A({
+                        title: "",
+                        body: tab === "Programă" ? steps[0] : "",
+                        kind: tab,
+                      })
+                    }
+                  >
+                    <Plus size={16} />
+                    {tr("ui.add")}{" "}
+                  </button>
+                </div>
+                {tab === "Programă" && (
+                  <CurriculumImport
+                    space={chosen}
+                    docs={docs}
+                    done={() => {
+                      void contents(chosen);
+                      M(tr("ui.requirementsImported"));
+                    }}
+                  />
+                )}
+                {tab === "Conversații" && (
+                  <p>{tr("ui.aiIsDisconnectedYouCanSaveConversations")} </p>
+                )}
+                {filtered.map((e) => (
+                  <button
+                    className="row"
+                    key={e.id}
+                    onClick={() => A({ ...e })}
+                  >
+                    <FileText />
+                    <span>
+                      <b>{e.title}</b>
+                      <small>
+                        {tab === "Programă"
+                          ? label(e.body)
+                          : tab === "Planificare"
+                            ? displayDate(e.body)
+                            : e.body.slice(0, 100)}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+                {!filtered.length && (
+                  <p className="empty">{tr("ui.noEntriesInThisWorkspace")}</p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+        <footer>
+          <span className="dot" />
+          {tr("ui.local")} <span>·</span> {tr("ui.materialMode")}{" "}
+          <span className="push" />
+          {working ? tr("ui.checkingLibrary") : tr("ui.localLibrary")}
+        </footer>
+      </main>
+      {dialog && (
+        <dialog
+          ref={modal}
+          aria-labelledby="modal-heading"
+          onCancel={(event) => {
+            event.preventDefault();
+            G("");
+          }}
+        >
+          <div className="title">
+            <h2 id="modal-heading">{label(dialog)}</h2>
+            <button aria-label={tr("ui.close")} onClick={() => G("")}>
+              <X size={18} />
+            </button>
+          </div>
+          {dialog === "Modificări nesalvate" ? (
+            <>
+              <p>{tr("ui.discardChangesToTheOpenEntry")}</p>
+              <div className="actions">
+                <button autoFocus onClick={() => G("")}>
+                  {tr("ui.keepEditing")}{" "}
+                </button>
+                <button
+                  onClick={() => {
+                    G("");
+                    pendingNavigation.current?.();
+                    pendingNavigation.current = null;
+                  }}
+                >
+                  {tr("ui.discardChanges")}{" "}
+                </button>
+              </div>
+            </>
+          ) : dialog === "Căutare și comenzi" ? (
+            <div className="menu">
+              <label>
+                {tr("ui.findACommandOrWorkspace")}{" "}
+                <input
+                  autoFocus
+                  value={value}
+                  onChange={(e) => V(e.target.value)}
+                />
+              </label>
+              {chosen && value.trim() && (
+                <button
+                  onClick={() => {
+                    navigate(() => {
+                      G("");
+                      O(false);
+                      T(tabs[0]);
+                      Q(value);
+                      P(null);
+                      A(null);
+                    });
+                  }}
+                >
+                  {tr("workspace.searchIn", {
+                    query: value,
+                    name: space?.name,
+                  })}
+                </button>
+              )}
+              {[
+                ...tabs,
+                "Privire de ansamblu",
+                "Profil academic",
+                "Copii de siguranță",
+              ]
+                .filter((t) =>
+                  label(t)
+                    .toLocaleLowerCase(locale())
+                    .includes(value.toLocaleLowerCase(locale())),
+                )
+                .map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => {
+                      if (
+                        t === "Profil academic" ||
+                        t === "Copii de siguranță"
+                      ) {
+                        open(t);
+                        return;
+                      }
+                      navigate(() => {
+                        G("");
+                        O(t === "Privire de ansamblu");
+                        T(tabs.includes(t) ? t : tabs[0]);
+                        A(null);
+                        P(null);
+                      });
+                    }}
+                  >
+                    {label(t)}
+                  </button>
+                ))}
+              {snap.spaces
+                .filter(
+                  (s) =>
+                    !s.archived &&
+                    s.name
+                      .toLocaleLowerCase(locale())
+                      .includes(value.toLocaleLowerCase(locale())),
+                )
+                .map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      navigate(() => {
+                        G("");
+                        O(false);
+                        C(s.id);
+                        A(null);
+                        T(tabs[0]);
+                      });
+                    }}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+            </div>
+          ) : dialog === "Setări" ? (
+            <div className="menu">
+              <h3>{tr("settings.general")}</h3>
+              <label>
+                {tr("settings.language")}
+                <select
+                  aria-label={tr("settings.language")}
+                  value={snap.language ?? "en-US"}
+                  onChange={(e) =>
+                    run(() => setPreference("language", e.target.value))
+                  }
+                >
+                  <option value="en-US">English</option>
+                  <option value="ro-RO">Română</option>
+                </select>
+              </label>
+              <label>
+                {tr("settings.aiLanguage")}
+                <select
+                  aria-label={tr("settings.aiLanguage")}
+                  value={snap.aiLanguage ?? "auto"}
+                  onChange={(e) =>
+                    run(() => setPreference("aiLanguage", e.target.value))
+                  }
+                >
+                  <option value="auto">{tr("settings.automatic")}</option>
+                  <option value="en-US">English</option>
+                  <option value="ro-RO">Română</option>
+                </select>
+              </label>
+            </div>
+          ) : dialog === "Profil academic" ? (
+            <Profile />
+          ) : dialog === "Mută spațiul" ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => action("moveSpace", { destination: value }));
+              }}
+            >
+              <label>
+                {tr("ui.destination")}{" "}
+                <select value={value} onChange={(e) => V(e.target.value)}>
+                  <option value="">{tr("ui.libraryFolder")}</option>
+                  {snap.spaces
+                    .filter((s) => s.id !== chosen && !s.archived)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <p>{tr("ui.theWorkspaceFolderAndItsDocumentsWill")} </p>
+              <button className="primary">{tr("ui.confirmMove")}</button>
+            </form>
+          ) : dialog === "Dosare" ? (
+            <Folders
+              space={chosen}
+              onFilter={(p) => {
+                setFolder(p);
+                G("");
+                Q("");
+              }}
+            />
+          ) : dialog === "Copii de siguranță" ? (
+            <Backups
+              restored={() => {
+                G("");
+                void run(async () => {
+                  await refresh();
+                  await contents(chosen);
+                  M(tr("ui.backupRestored"));
+                });
+              }}
+            />
+          ) : dialog === "Gestionează spațiul" ? (
+            <div className="menu">
+              <label>
+                {tr("settings.exportFormat")}
+                <select
+                  aria-label={tr("settings.exportFormat")}
+                  value={space?.format ?? "docx"}
+                  onChange={(e) =>
+                    run(() => setPreference("format", e.target.value))
+                  }
+                >
+                  <option value="docx">DOCX</option>
+                  <option value="pdf">PDF</option>
+                </select>
+              </label>
+              <button onClick={() => open("Mută spațiul")}>
+                {tr("ui.moveToAnotherWorkspace")}{" "}
+              </button>
+              {[
+                "Redenumește",
+                "Dosar nou",
+                "Mută mai sus",
+                "Mută mai jos",
+                space?.archived ? "Reactivează" : "Arhivează",
+                "Elimină spațiul",
+              ].map((l, i) => (
+                <button
+                  key={l}
+                  onClick={() =>
+                    [2, 3, 4].includes(i)
+                      ? run(() =>
+                          action(
+                            i === 2
+                              ? "up"
+                              : i === 3
+                                ? "down"
+                                : space?.archived
+                                  ? "restore"
+                                  : "archive",
+                          ),
+                        )
+                      : open(l, i === 0 ? space?.name : "")
+                  }
+                >
+                  {label(l)}
+                </button>
+              ))}
+            </div>
+          ) : dialog === "Istoric" ? (
+            <pre>{value}</pre>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(submit);
+              }}
+            >
+              {dialog === "Elimină spațiul" ? (
+                <p>{tr("workspace.confirmRemove", { name: space?.name })}</p>
+              ) : dialog === "Șterge înregistrarea" ? (
+                <p>{tr("ui.deleteThisEntryAndItsSavedRevisions")}</p>
+              ) : (
+                <>
+                  <label>
+                    {tr("ui.name")}{" "}
+                    <input
+                      autoFocus
+                      required
+                      value={value}
+                      onChange={(e) => V(e.target.value)}
+                    />
+                  </label>
+                  {dialog === "Spațiu nou" && (
+                    <label>
+                      {tr("ui.type")}{" "}
+                      <select value={kind} onChange={(e) => K(e.target.value)}>
+                        <option value="materie">{tr("ui.subject")}</option>
+                        <option value="proiect">{tr("ui.project")}</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+              <div className="actions">
+                <button type="button" onClick={() => G("")}>
+                  {tr("ui.cancel")}{" "}
+                </button>
+                <button className="primary">{tr("ui.confirm")}</button>
+              </div>
+            </form>
+          )}
+          {err && <p role="alert">{err}</p>}
+        </dialog>
+      )}
+    </div>
+  );
+}
+function Reader({
+  doc,
+  anchor,
+  back,
+  retry,
+}: {
+  doc: Doc;
+  anchor: string;
+  back: () => void;
+  retry: () => void;
+}) {
+  const [pages, P] = useState<Page[]>([]),
+    [n, N] = useState(Math.max(0, Number(anchor.match(/\d+/)?.[0] || 1) - 1)),
+    [img, I] = useState(""),
+    [err, F] = useState("");
+  useEffect(() => {
+    let gone = false,
+      url = "";
+    async function read() {
+      const p = await call<Page[]>("pages", { doc: doc.id });
+      if (gone) return;
+      P(p);
+      const ext = doc.path.split(".").pop()?.toLowerCase();
+      if (!["pdf", "png", "jpg", "jpeg", "webp"].includes(ext || "")) return;
+      const bytes = new Uint8Array(await readSource(doc.id));
+      if (gone) return;
+      if (ext === "pdf") {
+        const reader = await pdf(bytes);
+        try {
+          const page = await reader.getPage(n + 1);
+          const bounds = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({
+            scale: Math.min(1.2, 2400 / Math.max(bounds.width, bounds.height)),
+          });
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          await page.render({ canvas, viewport }).promise;
+          if (!gone) I(canvas.toDataURL());
+        } finally {
+          await reader.loadingTask.destroy();
+        }
+      } else {
+        url = URL.createObjectURL(new Blob([bytes]));
+        if (!gone) I(url);
+      }
+    }
+    I("");
+    F("");
+    void read().catch((e) => {
+      if (!gone) F(message(e));
+    });
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [doc.id, n]);
+  return (
+    <>
+      <button onClick={back}>
+        <ArrowLeft size={16} />
+        {tr("ui.library")}{" "}
+      </button>
+      <h2>{filename(doc.path)}</h2>
+      {(err || doc.error) && (
+        <p role="alert">
+          {message(err || doc.error)}{" "}
+          <button onClick={retry}>
+            <RefreshCw size={14} />
+            {tr("ui.retry")}{" "}
+          </button>
+        </p>
+      )}
+      <div className="actions">
+        <button disabled={n === 0} onClick={() => N(n - 1)}>
+          {tr("ui.previous")}{" "}
+        </button>
+        <span>{anchorLabel(pages[n]?.anchor ?? "")}</span>
+        <button disabled={n + 1 >= pages.length} onClick={() => N(n + 1)}>
+          {tr("ui.next")}{" "}
+        </button>
+      </div>
+      {img && <img className="preview" alt={tr("ui.originalPage")} src={img} />}
+      <p>
+        {pages[n]?.confidence != null && pages[n].confidence! < 75
+          ? tr("ui.reviewOcrText")
+          : ""}
+      </p>
+      <pre>{pages[n]?.body}</pre>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

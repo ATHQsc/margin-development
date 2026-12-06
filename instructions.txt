@@ -1,0 +1,35 @@
+MARGIN 0.1.2 — Windows development
+
+Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
+
+In PowerShell, clone the repository or extract its tagged source archive:
+  git clone https://github.com/ATHQsc/margin-development.git
+  cd margin-development
+
+Run the following commands in the directory containing package.json:
+  npm ci
+  npm run tauri dev
+
+Leave the terminal open while using the app. Press Ctrl+C to stop. Choose a dedicated development library folder. The debug application uses a separate MarginDevelopment.Dev database under LocalAppData. It reads and indexes whichever library you explicitly select.
+
+Tests:
+  npm test -- --run
+  npm run build
+  cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+Desktop regression checks (temporary synthetic libraries):
+  npm run tauri -- build --debug --no-bundle
+  node scripts/desktop-check.mjs
+  node scripts/desktop-check.mjs --audit
+
+Production compilation from source:
+  npm run tauri -- build --no-bundle
+  Output: src-tauri\target\release\margin.exe
+  The production executable uses the compatible application data path. Use the debug build for everyday development. There is no need to run an installer.
+
+Update a clean checkout:
+  git switch main
+  git pull --ff-only
+  npm ci
+
+If npm scripts are blocked in PowerShell, use npm.cmd. If cargo or link.exe cannot be found, check the MSVC Rust toolchain and C++ workload, then reopen the terminal. The first dependency installation and Cargo build need network access. Port 5173 must be available for the development server. To reproduce an older release, use its tag in a separate clean checkout.

@@ -1,0 +1,476 @@
+:root {
+  font:
+    14px/1.5 "Segoe UI",
+    sans-serif;
+  color: #ededed;
+  background: #0c0c0c;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: #181818;
+  border: 1px solid #303030;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+button:hover,
+button[aria-current="page"] {
+  background: #242424;
+  color: #fff;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid #ededed;
+  outline-offset: 2px;
+}
+.app {
+  display: grid;
+  grid-template-columns: 222px minmax(0, 1fr);
+  height: 100vh;
+}
+.app.compact {
+  grid-template-columns: 0 1fr;
+}
+.compact aside {
+  visibility: hidden;
+}
+.brand,
+.sidehead,
+header,
+.toolbar,
+.title,
+.actions,
+.subhead,
+footer,
+h2,
+.notice {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 11px;
+  padding: 24px 18px;
+  font-size: 19px;
+  letter-spacing: -0.7px;
+}
+aside {
+  background: #111;
+  border-right: 1px solid #303030;
+  padding: 0 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.sidehead,
+.subhead,
+small,
+kbd,
+header,
+footer,
+p {
+  color: #aaa;
+}
+.sidehead,
+.subhead {
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 14px 10px 8px;
+}
+aside button,
+header button,
+.tabs button {
+  background: transparent;
+  border: 0;
+}
+.bottom button,
+nav button {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 37px;
+}
+.bottom {
+  margin-top: auto;
+  border-top: 1px solid #303030;
+  padding: 12px 0;
+}
+.bottom button {
+  color: #aaa;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+header {
+  gap: 10px;
+  padding: 9px 16px;
+  border-bottom: 1px solid #303030;
+  font-size: 12px;
+}
+header strong {
+  color: #ededed;
+}
+section {
+  overflow: auto;
+  flex: 1;
+  padding: 32px clamp(20px, 4vw, 70px);
+}
+.title,
+.toolbar {
+  justify-content: space-between;
+  gap: 12px;
+}
+.title > button {
+  padding: 5px;
+}
+.title small {
+  font-size: 12px;
+}
+h1 {
+  font-size: 28px;
+  letter-spacing: -1px;
+  margin: 2px 0 16px;
+  font-weight: 600;
+}
+h2 {
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.tabs,
+.actions,
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tabs {
+  border-bottom: 1px solid #303030;
+  overflow: auto;
+  margin: 8px 0 22px;
+}
+.tabs button {
+  border-radius: 0;
+  color: #aaa;
+  padding: 9px 7px;
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-current="page"] {
+  background: transparent;
+  color: #ededed;
+  border-color: #ededed;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #303030;
+  border-radius: 5px;
+  background: #111;
+  padding: 0 8px;
+  margin: 0;
+  width: min(380px, 55%);
+}
+input,
+textarea,
+select {
+  background: #151515;
+  border: 1px solid #454545;
+  border-radius: 4px;
+  padding: 8px 10px;
+  width: 100%;
+}
+.search input {
+  border: 0;
+  background: transparent;
+  min-width: 40px;
+}
+.search kbd {
+  font-size: 11px;
+  white-space: nowrap;
+}
+label {
+  display: block;
+  color: #bbb;
+  margin: 16px 0;
+}
+label input,
+label textarea,
+label select {
+  display: block;
+  color: #ededed;
+  margin-top: 5px;
+}
+.search input {
+  margin: 0;
+}
+.row {
+  display: flex;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #252525;
+  background: transparent;
+  border-radius: 0;
+  padding: 12px 8px;
+  justify-content: flex-start;
+}
+.row > svg {
+  width: 18px;
+  color: #aaa;
+}
+.row span {
+  flex: 1;
+  min-width: 0;
+}
+.row b,
+.row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row b {
+  font-weight: 500;
+}
+.row small {
+  font-size: 12px;
+}
+.empty,
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.empty {
+  padding: 45px 16px;
+  border-block: 1px solid #292929;
+}
+.empty p,
+.welcome p {
+  max-width: 460px;
+  margin: 0 0 18px;
+}
+.welcome h1 {
+  margin-top: 16px;
+}
+.primary {
+  background: #ededed;
+  color: #111;
+  border-color: #ededed;
+  font-weight: 600;
+}
+.primary:hover {
+  color: #111;
+  background: #ccc;
+}
+footer {
+  gap: 9px;
+  border-top: 1px solid #303030;
+  padding: 6px 16px;
+  font-size: 11px;
+}
+.dot {
+  background: #aaa;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.push {
+  flex: 1;
+}
+.notice {
+  padding: 6px 16px;
+  justify-content: space-between;
+  background: #242424;
+}
+.actions {
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+textarea {
+  resize: vertical;
+  min-height: 115px;
+}
+.editor {
+  min-height: 260px;
+}
+dialog {
+  background: #181818;
+  color: #ededed;
+  border: 1px solid #454545;
+  border-radius: 8px;
+  max-width: 90vw;
+  width: 390px;
+}
+dialog::backdrop {
+  background: #000a;
+}
+.menu button {
+  width: 100%;
+  justify-content: flex-start;
+  margin: 3px 0;
+}
+.preview {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    16px/1.6 "Segoe UI",
+    sans-serif;
+}
+@media (max-width: 950px) {
+  .app {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  section {
+    padding: 20px;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .tabs {
+    gap: 2px;
+  }
+}
+details {
+  margin: 18px 0;
+  padding: 12px;
+  border-block: 1px solid #303030;
+}
+summary {
+  cursor: pointer;
+}
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.checkbox input {
+  width: auto;
+}
+.overview {
+  justify-content: flex-start;
+}
+header .command {
+  margin-left: auto;
+  color: #aaa;
+  font-size: 12px;
+}
+dialog {
+  max-height: 85vh;
+  overflow: auto;
+}
+
+/* Motion tracks intentional actions only; polling never restarts it. */
+.app {
+  --rail: 222px;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  overflow: hidden;
+}
+.app.compact {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+aside {
+  width: var(--rail);
+  min-width: 0;
+  z-index: 1;
+}
+.compact aside {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 950px) {
+  .app {
+    --rail: 170px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app {
+    transition: grid-template-columns 180ms ease-out;
+  }
+  aside {
+    transition:
+      opacity 140ms ease-out,
+      transform 180ms ease-out,
+      visibility 0s;
+  }
+  .compact aside {
+    transform: translateX(-12px);
+    transition-delay: 0s, 0s, 180ms;
+  }
+  button {
+    transition:
+      background-color 120ms ease-out,
+      border-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+  dialog[open] {
+    animation: dialog-appear 150ms ease-out both;
+  }
+  dialog[open]::backdrop {
+    animation: backdrop-appear 150ms ease-out both;
+  }
+  @keyframes dialog-appear {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes backdrop-appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+.brand {
+  white-space: nowrap;
+}
+.brand svg,
+aside button svg {
+  flex-shrink: 0;
+}
+@media (max-width: 950px) {
+  .brand {
+    font-size: 17px;
+    padding-inline: 8px;
+  }
+  .bottom button,
+  nav button {
+    padding-inline: 7px;
+  }
+}

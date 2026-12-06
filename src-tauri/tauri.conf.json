@@ -1,0 +1,49 @@
+{
+  "productName": "Margin",
+  "version": "0.1.2",
+  "identifier": "ro.bacstudio.desktop",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Margin",
+        "width": 1230,
+        "height": 800,
+        "minWidth": 750,
+        "minHeight": 520
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "compression": "zlib",
+        "languages": [
+          "English",
+          "Romanian"
+        ],
+        "displayLanguageSelector": true
+      }
+    },
+    "resources": [
+      "notices/*.txt"
+    ],
+    "publisher": "MarginDevelopment"
+  }
+}

@@ -1,0 +1,415 @@
+use crate::{commands::dispatch, library::*};
+use rusqlite::Connection;
+use serde_json::json;
+use std::fs;
+struct Fixture(std::path::PathBuf);
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+#[test]
+fn explorer_to_search_and_workspace_lifecycle() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &base.0)?;
+    assert_eq!(state(&c)?["spaces"], json!([]));
+    for label in ["Română", "Istorie"] {
+        dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
+    }
+    let snapshot = state(&c)?;
+    let s = snapshot["spaces"][0]["id"].clone();
+    let src = base.0.join("Română/Notes/Lecție.md");
+    fs::write(&src, "Țările române și cetățile.")?;
+    scan(&mut c)?;
+    let first = dispatch(&mut c, "next", json!({}))?;
+    let hash = dispatch(&mut c, "hash", json!({"doc":first["id"]}))?;
+    dispatch(
+        &mut c,
+        "index",
+        json!({"doc":first["id"],"hash":hash["hash"],"pages":[{"anchor":"§ 1","body":"Țările române și cetățile."}]}),
+    )?;
+    assert_eq!(
+        dispatch(&mut c, "search", json!({"space":s,"query":"tarile"}))?[0]["doc"],
+        first["id"]
+    );
+    fs::copy(&src, base.0.join("Română/Copie.md"))?;
+    scan(&mut c)?;
+    let dup = dispatch(&mut c, "next", json!({}))?;
+    assert_eq!(
+        dispatch(&mut c, "hash", json!({"doc":dup["id"]}))?["known"],
+        true
+    );
+    assert_eq!(
+        dispatch(&mut c, "search", json!({"space":s,"query":"române"}))?
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(dispatch(
+        &mut c,
+        "search",
+        json!({"space":snapshot["spaces"][1]["id"],"query":"române"})
+    )?
+    .as_array()
+    .unwrap()
+    .is_empty());
+    dispatch(
+        &mut c,
+        "context",
+        json!({"space":s,"memory":"Eseu","instructions":"Explică termenii"}),
+    )?;
+    let note = dispatch(
+        &mut c,
+        "save",
+        json!({"space":s,"title":"Eseu","body":"Prima versiune","kind":"Materiale"}),
+    )?;
+    dispatch(
+        &mut c,
+        "save",
+        json!({"space":s,"id":note,"title":"Eseu","body":"Corectură","kind":"Materiale"}),
+    )?;
+    dispatch(&mut c, "rename", json!({"space":s,"name":"Literatură"}))?;
+    assert_eq!(state(&c)?["spaces"][0]["memory"], "Eseu");
+    assert_eq!(
+        dispatch(&mut c, "versions", json!({"space":s,"id":note}))?[0]["body"],
+        "Prima versiune"
+    );
+    let doc_id = first["id"].as_str().unwrap();
+    let (_, moved) = doc(&c, doc_id)?;
+    assert!(moved.starts_with(base.0.canonicalize()?.join("Literatură")));
+    fs::write(&moved, "Revizie nouă")?;
+    scan(&mut c)?;
+    let changed = dispatch(&mut c, "next", json!({}))?;
+    assert_eq!(changed["id"], first["id"]);
+    assert!(dispatch(&mut c, "delete", json!({"space":s})).is_err());
+    dispatch(&mut c, "delete", json!({"space":s,"confirm":true}))?;
+    scan(&mut c)?;
+    assert!(moved.exists());
+    assert!(space(&c, s.as_str().unwrap()).is_err());
+    Ok(())
+}
+#[test]
+fn invalid_folder_names_are_rejected() {
+    for s in ["..", "COM1.txt", "A/B", "A\\B", "folder:stream", "nul", "."] {
+        assert!(name(s).is_err(), "{s}")
+    }
+}
+
+#[test]
+fn backup_recovers_academic_state_and_keeps_originals() -> Result<()> {
+    let dir = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&dir.0)?;
+    let root = dir.0.join("Academic");
+    fs::create_dir(&root)?;
+    let mut c = open(&dir.0.join("library.sqlite"))?;
+    migrate(&mut c)?;
+    initialize(&mut c, &root)?;
+    assert_eq!(state(&c)?["spaces"], json!([]));
+    for label in ["Română", "Istorie"] {
+        dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
+    }
+    let s = state(&c)?["spaces"][0]["id"].clone();
+    dispatch(
+        &mut c,
+        "context",
+        json!({"space":s,"instructions":"Învață","memory":"Prima versiune"}),
+    )?;
+    let backup = crate::backups::save(&c)?;
+    dispatch(
+        &mut c,
+        "context",
+        json!({"space":s,"instructions":"","memory":"Editare"}),
+    )?;
+    let original = root.join("Română/Notes/sursă.txt");
+    fs::write(&original, "Neschimbat")?;
+    crate::backups::restore(&mut c, &backup)?;
+    assert_eq!(state(&c)?["spaces"][0]["memory"], "Prima versiune");
+    assert_eq!(fs::read_to_string(original)?, "Neschimbat");
+    assert!(crate::backups::list(&c)?.len() >= 2);
+    assert!(crate::backups::restore(&mut c, "../library.sqlite").is_err());
+    Ok(())
+}
+#[test]
+fn retrieval_latency_on_ten_thousand_sections() -> Result<()> {
+    let folder = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&folder.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &folder.0)?;
+    assert_eq!(state(&c)?["spaces"], json!([]));
+    for label in ["Română", "Istorie"] {
+        dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
+    }
+    let s = state(&c)?["spaces"][0]["id"].clone();
+    let hash = "fixture";
+    c.execute("INSERT INTO docs(id,space,fid,path,stamp,hash,state,seen) VALUES('sample',?,'id','sample.txt','v1',?,'ready','now')",rusqlite::params![s.as_str(),hash])?;
+    let tx = c.transaction()?;
+    for i in 0..10000 {
+        tx.execute(
+            "INSERT INTO pages VALUES(?,?,?,100)",
+            rusqlite::params![
+                hash,
+                i.to_string(),
+                format!("Formarea statului și istoria regiunii {i}")
+            ],
+        )?;
+    }
+    tx.commit()?;
+    let mut times = vec![];
+    for i in 0..50 {
+        let start = std::time::Instant::now();
+        let hits = dispatch(
+            &mut c,
+            "search",
+            json!({"space":s,"query":format!("regiunii {}",8000+i)}),
+        )?;
+        assert!(!hits.as_array().unwrap().is_empty());
+        times.push(start.elapsed().as_millis());
+    }
+    times.sort_unstable();
+    println!("10k FTS5 sections, warm in-memory p95: {} ms", times[47]);
+    assert!(times[47] < 300);
+    Ok(())
+}
+
+#[test]
+fn nested_workspace_move_preserves_evidence_and_updates_modified_status() -> Result<()> {
+    let folder = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&folder.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &folder.0)?;
+    assert_eq!(state(&c)?["spaces"], json!([]));
+    for label in ["Română", "Istorie"] {
+        dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
+    }
+    let spaces = state(&c)?;
+    let s = spaces["spaces"][0]["id"].clone();
+    let parent = spaces["spaces"][1]["id"].clone();
+    fs::write(folder.0.join("Română/Notes/Eseu.txt"), "Basmul cult")?;
+    scan(&mut c)?;
+    let d = dispatch(&mut c, "next", json!({}))?["id"].clone();
+    let h = digest(b"Basmul cult");
+    dispatch(
+        &mut c,
+        "index",
+        json!({"doc":d,"hash":h,"pages":[{"anchor":"§ 1","body":"Basmul cult"}]}),
+    )?;
+    let note = dispatch(
+        &mut c,
+        "save",
+        json!({"space":s,"kind":"Materiale","title":"Basm","body":"Eseu"}),
+    )?;
+    dispatch(
+        &mut c,
+        "attach",
+        json!({"space":s,"id":note,"doc":d,"anchor":"§ 1"}),
+    )?;
+    dispatch(&mut c, "moveSpace", json!({"space":s,"destination":parent}))?;
+    assert!(dispatch(
+        &mut c,
+        "folders",
+        json!({"space":parent,"operation":"new","path":"Română","name":"wrong"})
+    )
+    .is_err());
+    let list = dispatch(&mut c, "list", json!({"space":s}))?;
+    assert_eq!(list["docs"][0]["id"], d);
+    assert_eq!(
+        dispatch(&mut c, "search", json!({"space":parent,"query":"basmul"}))?
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    let original = folder.0.join("Istorie/Română/Notes/Eseu.txt");
+    fs::write(original, "Text suplimentar")?;
+    scan(&mut c)?;
+    let evidence = dispatch(&mut c, "evidence", json!({"space":s,"id":note}))?;
+    assert_eq!(evidence[0]["stale"], 1);
+    assert_eq!(evidence[0]["quote"], "Basmul cult");
+    Ok(())
+}
+
+#[test]
+fn copying_one_document_does_not_starve_other_files() -> Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &base.0)?;
+    assert_eq!(state(&c)?["spaces"], json!([]));
+    for label in ["Română", "Istorie"] {
+        dispatch(&mut c, "create", json!({"name":label,"kind":"materie"}))?;
+    }
+    let dir = base.0.join("Română/Notes");
+    let path = dir.join("Primul.txt");
+    fs::write(&path, "În curs")?;
+    scan(&mut c)?;
+    let first = dispatch(&mut c, "next", json!({}))?;
+    let lock = fs::OpenOptions::new()
+        .write(true)
+        .share_mode(1)
+        .open(&path)?;
+    assert!(dispatch(&mut c, "hash", json!({"doc":first["id"]}))
+        .unwrap_err()
+        .to_string()
+        .contains("error.copying"));
+    fs::write(dir.join("Gata.txt"), "Complet")?;
+    scan(&mut c)?;
+    let other = dispatch(&mut c, "next", json!({"deferred":[first["id"]]}))?;
+    assert!(other["path"].as_str().unwrap().ends_with("Gata.txt"));
+    drop(lock);
+    assert_eq!(dispatch(&mut c, "next", json!({}))?["id"], first["id"]);
+    Ok(())
+}
+
+#[test]
+fn legacy_upgrade_and_localized_roles_survive_reopen() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let root = base.0.join("Academic");
+    fs::create_dir(&root)?;
+    let legacy = root.join("Existing");
+    fs::create_dir(&legacy)?;
+    let db = base.0.join("old.sqlite");
+    let mut old = open(&db)?;
+    old.execute_batch(include_str!("../fixtures/v1.sql"))?;
+    initialize(&mut old, &root)?;
+    let legacy = legacy.canonicalize()?;
+    let identity = format!("{:?}", file_id::get_file_id(&legacy)?);
+    old.execute("INSERT INTO spaces(id,root,fid,path,name,pos,memory) VALUES('keep',?,?,?,'Existing',1,'user memory')",rusqlite::params![root.canonicalize()?.to_string_lossy(),identity,legacy.to_string_lossy()])?;
+    for kind in ["Conversații", "Programă"] {
+        old.execute(
+            "INSERT INTO entries VALUES(?, 'keep',?,'title','body',CURRENT_TIMESTAMP)",
+            [kind, kind],
+        )?;
+    }
+    let original = legacy.join("lesson.txt");
+    fs::write(&original, "Lecție despre știință.")?;
+    // Populate v1's index before migrating, using the original schema.
+    scan(&mut old)?;
+    let doc_id = dispatch(&mut old, "next", json!({}))?["id"].clone();
+    let hash = digest(&fs::read(&original)?);
+    dispatch(
+        &mut old,
+        "index",
+        json!({"doc":doc_id,"hash":hash,"pages":[{"anchor":"§ 1","body":"Lecție despre știință."}]}),
+    )?;
+    dispatch(
+        &mut old,
+        "attach",
+        json!({"id":"Conversații","space":"keep","doc":doc_id,"anchor":"§ 1"}),
+    )?;
+    drop(old);
+    let copy = base.0.join("migration.sqlite");
+    fs::copy(&db, &copy)?;
+    let mut c = open(&copy)?;
+    migrate(&mut c)?;
+    migrate(&mut c)?;
+    scan(&mut c)?;
+    let snap = state(&c)?;
+    assert_eq!(snap["language"], "ro-RO");
+    assert_eq!(snap["spaces"][0]["id"], "keep");
+    assert_eq!(snap["spaces"][0]["memory"], "user memory");
+    dispatch(&mut c, "rename", json!({"space":"keep","name":"Renamed"}))?;
+    assert_eq!(
+        dispatch(&mut c, "search", json!({"space":"keep","query":"stiinta"}))?[0]["doc"],
+        doc_id
+    );
+    assert_eq!(
+        dispatch(
+            &mut c,
+            "evidence",
+            json!({"space":"keep","id":"Conversații"})
+        )?[0]["stale"],
+        0
+    );
+    assert!(dispatch(&mut c, "next", json!({}))?.is_null());
+    assert_eq!(
+        dispatch(&mut c, "list", json!({"space":"keep"}))?["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    dispatch(
+        &mut c,
+        "create",
+        json!({"name":"Biologie","kind":"materie"}),
+    )?;
+    let sid = state(&c)?["spaces"][1]["id"].as_str().unwrap().to_owned();
+    dispatch(
+        &mut c,
+        "preference",
+        json!({"key":"language","value":"en-US"}),
+    )?;
+    dispatch(
+        &mut c,
+        "preference",
+        json!({"key":"aiLanguage","value":"ro-RO"}),
+    )?;
+    dispatch(
+        &mut c,
+        "preference",
+        json!({"key":"format","value":"pdf","space":sid}),
+    )?;
+    let dir = root.join("Biologie");
+    fs::rename(dir.join("Materiale generate"), dir.join("Exports"))?;
+    let out = dispatch(
+        &mut c,
+        "export",
+        json!({"space":sid,"name":"text.txt","bytes":[65]}),
+    )?;
+    assert!(out.as_str().unwrap().ends_with(r"Exports\text.txt"));
+    assert!(dir.join("Notițe").is_dir() && !dir.join("Notes").exists());
+    let explorer = root.join("Botany");
+    fs::create_dir(&explorer)?;
+    fs::write(explorer.join("Resources"), "original")?;
+    fs::write(explorer.join("specimen.txt"), "Știință")?;
+    scan(&mut c)?;
+    scan(&mut c)?;
+    assert!(explorer.join("Notes").is_dir());
+    assert!(explorer.join("Resources (2)").is_dir());
+    assert_eq!(fs::read_to_string(explorer.join("Resources"))?, "original");
+    drop(c);
+    let c = open(&copy)?;
+    let snap = state(&c)?;
+    assert_eq!(snap["spaces"].as_array().unwrap().len(), 3);
+    assert_eq!(snap["language"], "en-US");
+    assert_eq!(snap["aiLanguage"], "ro-RO");
+    assert_eq!(snap["spaces"][1]["format"], "pdf");
+    assert_eq!(
+        fs::read_to_string(explorer.join("specimen.txt"))?,
+        "Știință"
+    );
+    Ok(())
+}
+
+#[test]
+fn explicit_workspace_management_preserves_identity() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &base.0)?;
+    for n in ["A", "B"] {
+        dispatch(&mut c, "create", json!({"name":n,"kind":"proiect"}))?;
+    }
+    let sid = state(&c)?["spaces"][1]["id"].clone();
+    assert!(dispatch(&mut c, "create", json!({"name":"B","kind":"proiect"})).is_err());
+    dispatch(&mut c, "up", json!({"space":sid}))?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], sid);
+    dispatch(&mut c, "archive", json!({"space":sid}))?;
+    assert_eq!(state(&c)?["spaces"][0]["archived"], 1);
+    dispatch(&mut c, "restore", json!({"space":sid}))?;
+    assert_eq!(state(&c)?["spaces"][0]["archived"], 0);
+    dispatch(&mut c, "delete", json!({"space":sid,"confirm":true}))?;
+    dispatch(&mut c, "create", json!({"name":"B","kind":"materie"}))?;
+    assert_eq!(state(&c)?["spaces"][0]["id"], sid);
+    Ok(())
+}

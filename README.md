@@ -1,48 +1,16 @@
 # Margin
 
-A local-first Windows application for organizing study materials, notes and documents by subject or project.
+Margin is a local-first academic workspace for Windows. Select a library folder, create a subject or project, and add files through File Explorer. Margin indexes documents on your PC, including scanned text using English and Romanian OCR.
 
-## Features
+Each workspace has its own materials, curriculum, planner, conversation notes and memory. Materials can cite passages from indexed documents and export to PDF or DOCX. English and Romanian interfaces are available. AI is disconnected.
 
-- Custom workspaces with automatic folder creation
-- Local document indexing and full-text search
-- Persistent workspace context
-- Material editor with PDF and DOCX export
-- Custom curriculum and study planning
-- Optional AI assistance (in development)
+## Running from source
 
-Files are stored locally by default. AI integration is optional.
+From the repository root on Windows with the prerequisites in [instructions.txt](instructions.txt):
 
-## Usage
-
-1. Select a directory for your library.
-2. Create a workspace.
-3. Add files to its folders using File Explorer.
-4. Browse and search your documents in Margin.
-
-## Development
-
-Built with Tauri 2, Rust, React, TypeScript and SQLite.
-
-Requires Node.js LTS, Rust, Microsoft C++ Build Tools, Windows SDK and WebView2.
-
-Once the source is uploaded:
-
-```sh
-npm install
+```powershell
+npm ci
 npm run tauri dev
 ```
 
-Build the Windows installer:
-
-```sh
-npm run tauri build
-```
-
-## Status
-
-Early development. Source code and installers are not yet available in this repository. Features and build instructions may change.
-
-## License
-
-[MIT](LICENSE)
+[Latest release](https://github.com/ATHQsc/margin-development/releases/latest) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
