@@ -90,7 +90,7 @@ export function Folders({
             </select>
           </label>
           <button onClick={() => run("move")}>{tr("ui.moveFolder")}</button>
-          <button onClick={() => (confirm ? run("delete") : C(true))}>
+          <button className="danger" onClick={() => (confirm ? run("delete") : C(true))}>
             {confirm
               ? tr("ui.confirmDeletionOfEmptyFolder")
               : tr("ui.deleteEmptyFolder")}

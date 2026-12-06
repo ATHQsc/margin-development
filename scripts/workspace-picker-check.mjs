@@ -23,6 +23,7 @@ try {
     window.testPicker = picker;
     window.__TAURI_INTERNALS__ = {
       async invoke(command, { op, args } = {}) {
+        if (command === "appearance_surface" || op === "appearance") return null;
         if (command === "changed") return false;
         if (command !== "action") throw Error("Unexpected command: " + command);
         if (op === "state") return { root, spaces: [], language: "en-US" };

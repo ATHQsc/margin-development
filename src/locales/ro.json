@@ -226,5 +226,44 @@
     "pathUnavailable": "Fișierul sau dosarul a fost mutat ori nu este disponibil. Verifică locația în Explorer.",
     "accessDenied": "Margin nu are acces la acest dosar. Alege o locație în care poți citi și scrie.",
     "workspaceOverlap": "Alege o locație în afara celorlalte spații de lucru. Fiecare spațiu de lucru are nevoie de un dosar separat."
+  },
+  "appearance": {
+    "title": "Aspect",
+    "theme": "Temă",
+    "system": "Urmează aspectul sistemului",
+    "light": "Temă deschisă",
+    "dark": "Temă întunecată",
+    "accent": "Culoare de accent",
+    "motion": "Animații",
+    "reduce": "Redu mișcarea",
+    "systemMotion": "Reducerea mișcării din sistem are întotdeauna prioritate.",
+    "reset": "Resetează aspectul",
+    "saveError": "Aspectul nu a putut fi salvat. Încearcă din nou.",
+    "themes": {
+      "matte": "Negru mat",
+      "midnight": "Miezul nopții",
+      "graphite": "Grafit",
+      "oled": "OLED",
+      "paper": "Hârtie",
+      "snow": "Zăpadă",
+      "forest": "Pădure",
+      "nord": "Nord"
+    },
+    "accents": {
+      "default": "Implicită pentru temă",
+      "neutral": "Neutru",
+      "blue": "Albastru",
+      "green": "Verde",
+      "purple": "Violet",
+      "amber": "Chihlimbar",
+      "red": "Roșu"
+    },
+    "modes": {
+      "off": "Dezactivate",
+      "subtle": "Discrete",
+      "refined": "Rafinate"
+    },
+    "processing": "Se indexează",
+    "ocr": "Se recunoaște textul"
   }
 }

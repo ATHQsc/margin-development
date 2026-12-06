@@ -7,3 +7,5 @@ Projects have independent instructions, memory, document libraries, curriculum, 
 English is the default for new profiles. Existing v1 profiles start in Romanian. Changing language affects presentation and future workspace folders. User content retains its language. AI response language defaults to automatic. AI is optional and disconnected in this release.
 
 Material editing, PDF/DOCX export, OCR, indexing, search, backups and curriculum import run locally. Documents can support curriculum coverage; mastery requires recorded assessment. Development and release policies are maintained in AGENTS.md.
+
+Appearance is global. Users choose among eight themes, restrained accents and three motion modes, or follow system appearance. The default is Matte Black with Refined motion. System reduced motion takes precedence. Styling applies to the viewer around the original document.

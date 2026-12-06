@@ -97,6 +97,28 @@ fn changed(
     let root = library::root(&c).map_err(|e| e.to_string())?;
     watch.changed(&root)
 }
+#[tauri::command]
+fn appearance_surface(
+    window: tauri::WebviewWindow,
+    rgb: [u8; 3],
+    dark: bool,
+    system: bool,
+    reveal: bool,
+) -> Result<(), String> {
+    let color = tauri::window::Color(rgb[0], rgb[1], rgb[2], 255);
+    let background = window.set_background_color(Some(color));
+    let frame = window.set_theme(if system {
+        None
+    } else if dark {
+        Some(tauri::Theme::Dark)
+    } else {
+        Some(tauri::Theme::Light)
+    });
+    if reveal {
+        window.show().map_err(|e| e.to_string())?;
+    }
+    background.and(frame).map_err(|e| e.to_string())
+}
 fn main() {
     tauri::Builder::default()
         .manage(watch::Monitor::default())
@@ -123,7 +145,12 @@ fn main() {
             app.manage(path);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![action, read_source, changed])
+        .invoke_handler(tauri::generate_handler![
+            action,
+            read_source,
+            changed,
+            appearance_surface
+        ])
         .run(tauri::generate_context!())
         .expect("Margin");
 }

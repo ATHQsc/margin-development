@@ -9,6 +9,33 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
     let s = v["space"].as_str().unwrap_or("");
     let d = v["doc"].as_str().unwrap_or("");
     match op {
+        "appearance" => {
+            return Ok(
+                serde_json::from_str(&preference(c, "appearance", "null")?).unwrap_or(Value::Null)
+            );
+        }
+        "setAppearance" => {
+            let p = &v["value"];
+            let catalog: Value =
+                serde_json::from_str(include_str!("../../src/appearance-registry.json"))?;
+            let themes = &catalog["themes"];
+            let valid = p.as_object().is_some_and(|o| o.len() == 7)
+                && themes.get(field(p, "theme")?).is_some()
+                && themes[field(p, "light")?]["scheme"] == "light"
+                && themes[field(p, "dark")?]["scheme"] == "dark"
+                && (p["accent"] == "default"
+                    || catalog["accents"].get(field(p, "accent")?).is_some())
+                && matches!(field(p, "motion")?, "off" | "subtle" | "refined")
+                && p["system"].is_boolean()
+                && p["reduce"].is_boolean();
+            if !valid {
+                return Err("error.preference".into());
+            }
+            c.execute(
+                "INSERT OR REPLACE INTO settings VALUES('appearance',?)",
+                [p.to_string()],
+            )?;
+        }
         "overview" => {
             let base = workspace(c)?;
             let counts=rows(c,"SELECT json_object('id',w.id,'name',w.name,'total',(SELECT count(*) FROM docs WHERE space=w.id AND state<>'missing'),'ready',(SELECT count(*) FROM docs WHERE space=w.id AND state='ready'),'errors',(SELECT count(*) FROM docs WHERE space=w.id AND state='error'),'materials',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Materiale'),'topics',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă'),'assessed',(SELECT count(*) FROM entries WHERE space=w.id AND kind='Programă' AND body='Evaluat')) FROM spaces w WHERE root=? AND archived=0 AND removed=0 ORDER BY pos",[&base.identity])?;

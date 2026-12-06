@@ -1,10 +1,11 @@
+@import "./theme.css";
+@import "./motion.css";
 :root {
   font:
     14px/1.5 "Segoe UI",
     sans-serif;
-  color: #ededed;
-  background: #0c0c0c;
-  color-scheme: dark;
+  color: var(--text);
+  background: var(--canvas);
 }
 * {
   box-sizing: border-box;
@@ -20,8 +21,8 @@ select {
   color: inherit;
 }
 button {
-  background: #181818;
-  border: 1px solid #303030;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 5px;
   display: inline-flex;
   align-items: center;
@@ -30,17 +31,17 @@ button {
   padding: 7px 12px;
   cursor: pointer;
 }
-button:hover,
+button:enabled:hover,
 button[aria-current="page"] {
-  background: #242424;
-  color: #fff;
+  background: var(--hover);
+  color: var(--text);
 }
 button:disabled {
-  opacity: 0.42;
+  color: var(--disabled);
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid #ededed;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .app {
@@ -74,8 +75,8 @@ h2,
   letter-spacing: -0.7px;
 }
 aside {
-  background: #111;
-  border-right: 1px solid #303030;
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
   padding: 0 10px;
   display: flex;
   flex-direction: column;
@@ -88,7 +89,7 @@ kbd,
 header,
 footer,
 p {
-  color: #aaa;
+  color: var(--secondary);
 }
 .sidehead,
 .subhead {
@@ -106,15 +107,17 @@ header button,
 nav button {
   width: 100%;
   justify-content: flex-start;
+  text-align: left;
+  padding-inline: 9px;
   min-height: 37px;
 }
 .bottom {
   margin-top: auto;
-  border-top: 1px solid #303030;
+  border-top: 1px solid var(--border);
   padding: 12px 0;
 }
 .bottom button {
-  color: #aaa;
+  color: var(--secondary);
 }
 main {
   display: flex;
@@ -125,11 +128,11 @@ main {
 header {
   gap: 10px;
   padding: 9px 16px;
-  border-bottom: 1px solid #303030;
+  border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
 header strong {
-  color: #ededed;
+  color: var(--text);
 }
 section {
   overflow: auto;
@@ -166,28 +169,28 @@ h2 {
   gap: 8px;
 }
 .tabs {
-  border-bottom: 1px solid #303030;
+  border-bottom: 1px solid var(--border);
   overflow: auto;
   margin: 8px 0 22px;
 }
 .tabs button {
   border-radius: 0;
-  color: #aaa;
+  color: var(--secondary);
   padding: 9px 7px;
   border-bottom: 2px solid transparent;
 }
 .tabs button[aria-current="page"] {
   background: transparent;
-  color: #ededed;
-  border-color: #ededed;
+  color: var(--text);
+  border-color: var(--accent);
 }
 .search {
   display: flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid #303030;
+  border: 1px solid var(--border);
   border-radius: 5px;
-  background: #111;
+  background: var(--input);
   padding: 0 8px;
   margin: 0;
   width: min(380px, 55%);
@@ -195,8 +198,8 @@ h2 {
 input,
 textarea,
 select {
-  background: #151515;
-  border: 1px solid #454545;
+  background: var(--input);
+  border: 1px solid var(--control-border);
   border-radius: 4px;
   padding: 8px 10px;
   width: 100%;
@@ -212,14 +215,14 @@ select {
 }
 label {
   display: block;
-  color: #bbb;
+  color: var(--secondary);
   margin: 16px 0;
 }
 label input,
 label textarea,
 label select {
   display: block;
-  color: #ededed;
+  color: var(--text);
   margin-top: 5px;
 }
 .search input {
@@ -230,7 +233,7 @@ label select {
   text-align: left;
   width: 100%;
   border: 0;
-  border-bottom: 1px solid #252525;
+  border-bottom: 1px solid var(--border);
   background: transparent;
   border-radius: 0;
   padding: 12px 8px;
@@ -238,7 +241,7 @@ label select {
 }
 .row > svg {
   width: 18px;
-  color: #aaa;
+  color: var(--secondary);
 }
 .row span {
   flex: 1;
@@ -267,7 +270,7 @@ label select {
 }
 .empty {
   padding: 45px 16px;
-  border-block: 1px solid #292929;
+  border-block: 1px solid var(--border);
 }
 .empty p,
 .welcome p {
@@ -281,23 +284,23 @@ label select {
   margin-top: 16px;
 }
 .primary {
-  background: #ededed;
-  color: #111;
-  border-color: #ededed;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
   font-weight: 600;
 }
-.primary:hover {
-  color: #111;
-  background: #ccc;
+button.primary:enabled:hover {
+  color: var(--on-accent);
+  background: var(--accent-hover);
 }
 footer {
   gap: 9px;
-  border-top: 1px solid #303030;
+  border-top: 1px solid var(--border);
   padding: 6px 16px;
   font-size: 11px;
 }
 .dot {
-  background: #aaa;
+  background: var(--secondary);
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -308,7 +311,7 @@ footer {
 .notice {
   padding: 6px 16px;
   justify-content: space-between;
-  background: #242424;
+  background: var(--hover);
 }
 .actions {
   flex-wrap: wrap;
@@ -322,15 +325,15 @@ textarea {
   min-height: 260px;
 }
 dialog {
-  background: #181818;
-  color: #ededed;
-  border: 1px solid #454545;
+  background: var(--dialog);
+  color: var(--text);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   max-width: 90vw;
   width: 390px;
 }
 dialog::backdrop {
-  background: #000a;
+  background: var(--scrim);
 }
 .menu button {
   width: 100%;
@@ -366,7 +369,7 @@ pre {
 details {
   margin: 18px 0;
   padding: 12px;
-  border-block: 1px solid #303030;
+  border-block: 1px solid var(--border);
 }
 summary {
   cursor: pointer;
@@ -384,7 +387,7 @@ summary {
 }
 header .command {
   margin-left: auto;
-  color: #aaa;
+  color: var(--secondary);
   font-size: 12px;
 }
 dialog {
@@ -413,51 +416,6 @@ aside {
 @media (max-width: 950px) {
   .app {
     --rail: 170px;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .app {
-    transition: grid-template-columns 180ms ease-out;
-  }
-  aside {
-    transition:
-      opacity 140ms ease-out,
-      transform 180ms ease-out,
-      visibility 0s;
-  }
-  .compact aside {
-    transform: translateX(-12px);
-    transition-delay: 0s, 0s, 180ms;
-  }
-  button {
-    transition:
-      background-color 120ms ease-out,
-      border-color 120ms ease-out,
-      color 120ms ease-out;
-  }
-  dialog[open] {
-    animation: dialog-appear 150ms ease-out both;
-  }
-  dialog[open]::backdrop {
-    animation: backdrop-appear 150ms ease-out both;
-  }
-  @keyframes dialog-appear {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-  @keyframes backdrop-appear {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
   }
 }
 .brand {

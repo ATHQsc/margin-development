@@ -4,6 +4,14 @@ Margin is a local-first academic workspace for Windows. On first launch, choose 
 
 Each project has its own materials, curriculum, planner, conversation notes and memory. Materials can cite passages from indexed documents and export to PDF or DOCX. English and Romanian interfaces are available. AI is disconnected.
 
+## Appearance
+
+Open **Settings → Appearance** to change the theme, accent and motion. Matte Black is the default. Follow System lets you choose separate light and dark themes. Preferences apply across all workspaces. Reset appearance restores the defaults.
+
+## Running on Windows
+
+Download the Windows x64 ZIP from the release, extract it, and open **Margin.exe**. Microsoft Edge WebView2 Runtime is required. The executable runs directly from the extracted folder. The SQLite database stays in your Windows user profile.
+
 ## Running from source
 
 From the repository root on Windows with the prerequisites in [instructions.txt](instructions.txt):

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — Appearance & Motion Update
+
+- Added eight built-in themes with live previews, six optional accent presets, separate light and dark system themes and a global appearance reset.
+- Added Off, Subtle and Refined motion. Windows reduced motion takes precedence. Manual themes survive system appearance changes and app restarts.
+- Updated dialog, sidebar, tab, focus and press feedback. Library rows and the footer distinguish queued files, extraction, OCR, completion and errors.
+- Existing libraries keep their settings and indexes. Document pages and images retain their original colors.
+
 ## 0.1.3
 
 - First launch asks where to create a named workspace, including on upgrade from 0.1.2. Existing libraries can be explicitly reopened.

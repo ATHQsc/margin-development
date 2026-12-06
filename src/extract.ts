@@ -32,6 +32,7 @@ async function recognize(image: HTMLCanvasElement | Blob) {
 export async function extract(
   file: Doc,
   data: Uint8Array<ArrayBuffer>,
+  onOcr?: () => void,
 ): Promise<Page[]> {
   const ext = file.path.split(".").pop()?.toLowerCase();
   if (ext === "pdf") {
@@ -59,6 +60,7 @@ export async function extract(
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         await page.render({ canvas, viewport }).promise;
+        onOcr?.();
         pages.push({ anchor, ...(await recognize(canvas)) });
         canvas.width = 0;
       }
@@ -67,8 +69,10 @@ export async function extract(
       await reader.loadingTask.destroy();
     }
   }
-  if (["jpg", "jpeg", "png", "webp"].includes(ext || ""))
+  if (["jpg", "jpeg", "png", "webp"].includes(ext || "")) {
+    onOcr?.();
     return [{ anchor: "Imagine", ...(await recognize(new Blob([data]))) }];
+  }
   if (ext === "docx") checkDocx(data);
   const text =
     ext === "docx"
@@ -81,7 +85,9 @@ export async function extract(
   return splitSections(text);
 }
 const retryAfter = new Map<string, number>();
-export async function indexNext(onStart: () => void) {
+export async function indexNext(
+  onStart: (id: string, stage: "processing" | "ocr") => void,
+) {
   for (const [id, time] of retryAfter) {
     if (time <= Date.now()) retryAfter.delete(id);
   }
@@ -89,7 +95,7 @@ export async function indexNext(onStart: () => void) {
     deferred: [...retryAfter.keys()],
   });
   if (!doc) return false;
-  onStart();
+  onStart(doc.id, "processing");
   try {
     const { hash, known } = await call<{ hash: string; known: boolean }>(
       "hash",
@@ -97,7 +103,7 @@ export async function indexNext(onStart: () => void) {
     );
     if (!known) {
       const data = new Uint8Array(await readSource(doc.id));
-      const pages = await extract(doc, data);
+      const pages = await extract(doc, data, () => onStart(doc.id, "ocr"));
       if (!pages.some((p) => p.body.trim())) throw Error("error.text");
       await call("index", { doc: doc.id, hash, pages });
     }

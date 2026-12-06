@@ -1,3 +1,13 @@
+# v0.1.4 verification
+
+Tested on 64-bit Windows in temporary profiles. Seven frontend tests and 12 Rust tests passed. The separate Rust fixture builder was invoked explicitly for desktop tests. A populated copy of the preceding release's synthetic database retained its four project IDs, six document IDs and hashes, saved material, memory and language settings after changing appearance. No database migration or document reindex is needed.
+
+Captured and reviewed 14 application views in each of the eight palettes, including first run, all six project tabs, reader, editor, overview, settings, command search, profile and backups. Verified English and Romanian appearance controls, radio selection, light/dark system events, manual selection, accent persistence after process restart and reset. The original test image retained its pixel values across all eight themes. Browser device metrics exercised 100%, 125% and 150% scaling without changing the Windows display configuration.
+
+Reviewed timed dialog frames from focus on Settings through Escape and focus restoration. Windows reduced-motion emulation yielded zero dialog animations. A 100-frame WebView2 sample taken during a real OCR and indexing exercise measured 16.8 ms at the 95th percentile on the test machine. The focused text field retained its bounds and focus across OCR completion.
+
+The desktop regression covered OCR, PDF/DOCX export and re-ingestion, source edits, search, backups, missing workspace recovery, keyboard focus, draft preservation and reduced motion. Windows UI Automation could not drive the native folder picker on the private desktop. This run used the prepared-library fixture and a headless picker lifecycle check. The native picker itself was last exercised interactively in v0.1.3. Verified the repository development command and release compilation. The installer was not executed. npm audit reported zero advisories.
+
 # v0.1.3 verification
 
 A temporary Windows profile exercised first launch, native folder selection, an empty workspace, English and Romanian projects and their six tab folders. The WebView2 test also verified PDF and DOCX exports, OCR and indexing, search, backups, restart persistence and recovery after a workspace became unavailable. Restoring the original folder recovered the project's saved memory. Inspected screenshots of setup and the project library.

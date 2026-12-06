@@ -1,4 +1,4 @@
-MARGIN 0.1.3 — Windows development
+MARGIN 0.1.4 — Windows development
 
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
@@ -21,7 +21,11 @@ Desktop regression checks use temporary synthetic libraries and the Windows .NET
   npm run tauri -- build --debug --no-bundle
   node scripts/desktop-check.mjs
   node scripts/desktop-check.mjs --audit
+  node scripts/desktop-check.mjs --appearance-setup
+  node scripts/desktop-check.mjs --appearance --prepared
   node scripts/workspace-picker-check.mjs
+
+The --prepared option starts with a new temporary workspace made by the Rust test fixture. It can also be added to the main desktop and --audit checks to skip the Windows folder picker. The --appearance check captures each theme in artifacts/appearance and restarts the app to verify its saved appearance. Run normal desktop-check.mjs to include the native picker.
 
 The last check uses headless Microsoft Edge and exercises duplicate submission, cancellation and explicit retry without opening a native picker.
 
@@ -29,6 +33,11 @@ Production compilation from source:
   npm run tauri -- build --no-bundle
   Output: src-tauri\target\release\margin.exe
   The production executable uses the compatible application data path. Use the debug build for everyday development. There is no need to run an installer.
+
+Portable package:
+  node scripts/portable.mjs
+  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.4-windows-x64.zip.
+  Keep the Windows folder together. Double-click Margin.exe on 64-bit Windows with the Microsoft Edge WebView2 Runtime. No installer is launched. The script maps developer paths in the Rust build and checks the resulting files for local machine paths.
 
 Update a clean checkout:
   git switch main

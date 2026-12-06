@@ -9,6 +9,8 @@ import {
   locale,
   setLocale,
 } from "./i18n";
+import { AppearanceSettings } from "./AppearanceSettings";
+import { initializeAppearance, revealWindow } from "./appearance";
 import { Profile } from "./Profile";
 import { readSource, changed } from "./api";
 import { Evidence } from "./Evidence";
@@ -67,6 +69,10 @@ const steps = [
 ];
 function App() {
   useTranslation();
+  React.useLayoutEffect(revealWindow, []);
+  const [settingsPage, setSettingsPage] = useState<"general" | "appearance">(
+    "general",
+  );
   const [snap, S] = useState<Snapshot>({ root: null, spaces: [] }),
     [chosen, C] = useState(""),
     [docs, D] = useState<Doc[]>([]),
@@ -82,7 +88,9 @@ function App() {
     [view, P] = useState<Doc | null>(null),
     [arch, R] = useState(false),
     [side, B] = useState(true),
-    [working, W] = useState(false);
+    [working, W] = useState<{ id: string; stage: "processing" | "ocr" } | null>(
+      null,
+    );
   const [overview, O] = useState(false),
     [anchor, U] = useState("");
   const space = snap.spaces.find((x) => x.id === chosen),
@@ -92,6 +100,44 @@ function App() {
     [memory, Y] = useState("");
   const [selectingFolder, setSelectingFolder] = useState(false);
   const pickerPending = useRef(false);
+  const mainPanel = useRef<HTMLElement>(null);
+  const previousNavigation = useRef("");
+  React.useLayoutEffect(() => {
+    const key = JSON.stringify([
+      chosen,
+      tab,
+      overview,
+      view?.id,
+      edit?.id,
+      !!edit,
+    ]);
+    if (previousNavigation.current === key) return;
+    const initial = !previousNavigation.current;
+    previousNavigation.current = key;
+    if (initial || view) return;
+    const el = mainPanel.current?.querySelector(".view-content, section");
+    if (!el) return;
+    const style = getComputedStyle(el);
+    const duration = parseFloat(style.getPropertyValue("--navigation-ms"));
+    if (!duration) return;
+    const travel = style.getPropertyValue("--travel").trim();
+    const animation = el.animate(
+      [
+        {
+          opacity: style.getPropertyValue("--enter-opacity"),
+          transform: "translateY(" + travel + ")",
+        },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration, easing: style.getPropertyValue("--ease-out").trim() },
+    );
+    const cancel = () => animation.cancel();
+    window.addEventListener("margin-motion-change", cancel);
+    return () => {
+      cancel();
+      window.removeEventListener("margin-motion-change", cancel);
+    };
+  }, [chosen, tab, overview, view?.id, edit?.id, !!edit]);
   const search = useRef<HTMLInputElement>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -197,8 +243,8 @@ function App() {
           await refresh();
         }
         if (!off) {
-          busy = await indexNext(() => {
-            if (!off) W(true);
+          busy = await indexNext((id, stage) => {
+            if (!off) W({ id, stage });
           });
           if (!off && (busy || scanned)) await contents(live.current);
         }
@@ -209,7 +255,7 @@ function App() {
         }
       } finally {
         if (!off) {
-          W(false);
+          W(null);
           timer = setTimeout(tick, busy ? 100 : 3500);
         }
       }
@@ -246,6 +292,7 @@ function App() {
         document.activeElement instanceof HTMLElement
           ? document.activeElement
           : null;
+    if (d === "Setări") setSettingsPage("general");
     G(d);
     F("");
     V(v);
@@ -440,12 +487,13 @@ function App() {
           )}
         </div>
       </aside>
-      <main>
+      <main ref={mainPanel}>
         <header>
           <button
             aria-controls="workspace-sidebar"
             aria-expanded={side}
             aria-label={tr("ui.toggleSidebar")}
+            data-tip={tr("ui.toggleSidebar")}
             onClick={() => B(!side)}
           >
             <PanelLeft size={17} />
@@ -534,6 +582,7 @@ function App() {
               </div>
               <button
                 aria-label={tr("ui.manageWorkspace")}
+                data-tip={tr("ui.manageWorkspace")}
                 onClick={() => open("Gestionează spațiul")}
               >
                 <MoreHorizontal />
@@ -557,383 +606,401 @@ function App() {
                 </button>
               ))}
             </div>
-            {tab === tabs[0] ? (
-              view ? (
-                <Reader
-                  key={view.id}
-                  doc={view}
-                  anchor={anchor}
-                  back={() => P(null)}
-                  retry={() =>
-                    run(async () => {
-                      await action("retry", { doc: view.id });
-                      P(null);
-                    })
-                  }
-                />
-              ) : (
-                <>
-                  <div className="toolbar">
-                    <label className="search">
-                      <Search size={16} />
-                      <input
-                        ref={search}
-                        value={q}
-                        placeholder={tr("ui.searchDocuments")}
-                        onChange={(e) => Q(e.target.value)}
-                      />
-                    </label>
-                    <button onClick={() => run(() => action("explore"))}>
-                      <FolderOpen size={16} />
-                      {tr("ui.openFolder")}{" "}
-                    </button>
-                  </div>
-                  <div className="subhead">
-                    <button onClick={() => open("Dosare")}>
-                      {q ? tr("ui.results") : folder || tr("ui.allFolders")} ▾
-                    </button>
-                    <span>{num(q ? hits.length : shownDocs.length)}</span>
-                  </div>
-                  {q
-                    ? hits.map((h, i) => (
-                        <button
-                          className="row"
-                          key={i}
-                          onClick={() => {
-                            U(h.anchor);
-                            P(docs.find((d) => d.id === h.doc) || null);
-                          }}
-                        >
-                          <FileText />
-                          <span>
-                            <b>
-                              {filename(
-                                docs.find((d) => d.id === h.doc)?.path || "",
-                              )}{" "}
-                              · {anchorLabel(h.anchor)}
-                            </b>
-                            <small>{h.text}</small>
-                          </span>
-                        </button>
-                      ))
-                    : shownDocs.map((d) => (
-                        <button
-                          className="row"
-                          key={d.id}
-                          onClick={() => {
-                            U("");
-                            P(d);
-                          }}
-                        >
-                          <FileText />
-                          <span>
-                            <b>{filename(d.path)}</b>
-                            <small>{d.path.split(/[\\/]/).slice(-2, -1)}</small>
-                          </span>
-                          <small>
-                            {
-                              (
-                                {
-                                  ready: tr("ui.indexed"),
-                                  error: tr("ui.needsReview"),
-                                  pending: tr("ui.pending"),
-                                } as Record<string, string>
-                              )[d.state]
-                            }
-                          </small>
-                        </button>
-                      ))}
-                  {((!q && !shownDocs.length) || (q && !hits.length)) && (
-                    <div className="empty">
-                      <LibraryBig />
-                      <h2>
-                        {q ? tr("ui.noResults") : tr("ui.yourFolderIsReady")}
-                      </h2>
-                      <p>
-                        {q
-                          ? tr("ui.tryAnotherWordOrCheckTheIndexing")
-                          : tr("ui.addDocumentsInFileExplorerTheyWill")}
-                      </p>
+            <div className="view-content">
+              {tab === tabs[0] ? (
+                view ? (
+                  <Reader
+                    key={view.id}
+                    doc={view}
+                    anchor={anchor}
+                    back={() => P(null)}
+                    retry={() =>
+                      run(async () => {
+                        await action("retry", { doc: view.id });
+                        P(null);
+                      })
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="toolbar">
+                      <label className="search">
+                        <Search size={16} />
+                        <input
+                          ref={search}
+                          value={q}
+                          placeholder={tr("ui.searchDocuments")}
+                          onChange={(e) => Q(e.target.value)}
+                        />
+                      </label>
+                      <button onClick={() => run(() => action("explore"))}>
+                        <FolderOpen size={16} />
+                        {tr("ui.openFolder")}{" "}
+                      </button>
                     </div>
-                  )}
-                </>
-              )
-            ) : tab === "Context" ? (
-              <>
-                <h2>
-                  <SlidersHorizontal size={18} />
-                  {tr("ui.academicContext")}{" "}
-                </h2>
-                <label>
-                  {tr("ui.workspaceInstructions")}{" "}
-                  <textarea
-                    value={instructions}
-                    onChange={(e) => I(e.target.value)}
-                  />
-                </label>
-                <label>
-                  {tr("ui.persistentMemory")}{" "}
-                  <textarea
-                    value={memory}
-                    onChange={(e) => Y(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    run(async () => {
-                      await action("context", { instructions, memory });
-                      M(tr("ui.contextSaved"));
-                    })
-                  }
-                >
-                  {tr("ui.saveContext")}{" "}
-                </button>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      const profile = await call("profile");
-                      const payload = JSON.stringify(
-                        {
-                          space: space.name,
-                          instructions,
-                          memory,
-                          profile,
-                          responseLanguage: snap.aiLanguage ?? "auto",
-                          conversations: entries.filter(
-                            (e) => e.kind === "Conversații",
-                          ),
-                        },
-                        null,
-                        2,
-                      );
-                      M(
-                        tr("ui.exportedTo") +
-                          " " +
-                          (await call("export", {
-                            space: chosen,
-                            name: "Context-" + Date.now() + ".json",
-                            bytes: Array.from(
-                              new TextEncoder().encode(payload),
-                            ),
-                          })),
-                      );
-                    })
-                  }
-                >
-                  {tr("ui.exportMemory")}{" "}
-                </button>
-              </>
-            ) : edit ? (
-              <>
-                <div className="toolbar">
-                  <button onClick={() => navigate(() => A(null))}>
-                    <ArrowLeft size={16} />
-                    {tr("ui.back")}{" "}
-                  </button>
+                    <div className="subhead">
+                      <button onClick={() => open("Dosare")}>
+                        {q ? tr("ui.results") : folder || tr("ui.allFolders")} ▾
+                      </button>
+                      <span>{num(q ? hits.length : shownDocs.length)}</span>
+                    </div>
+                    {q
+                      ? hits.map((h, i) => (
+                          <button
+                            className="row"
+                            key={i}
+                            onClick={() => {
+                              U(h.anchor);
+                              P(docs.find((d) => d.id === h.doc) || null);
+                            }}
+                          >
+                            <FileText />
+                            <span>
+                              <b>
+                                {filename(
+                                  docs.find((d) => d.id === h.doc)?.path || "",
+                                )}{" "}
+                                · {anchorLabel(h.anchor)}
+                              </b>
+                              <small>{h.text}</small>
+                            </span>
+                          </button>
+                        ))
+                      : shownDocs.map((d) => (
+                          <button
+                            className="row"
+                            key={d.id}
+                            onClick={() => {
+                              U("");
+                              P(d);
+                            }}
+                          >
+                            <FileText />
+                            <span>
+                              <b>{filename(d.path)}</b>
+                              <small>
+                                {d.path.split(/[\\/]/).slice(-2, -1)}
+                              </small>
+                            </span>
+                            <small
+                              data-state={
+                                working?.id === d.id ? "processing" : d.state
+                              }
+                            >
+                              {working?.id === d.id
+                                ? tr("appearance." + working.stage)
+                                : (
+                                    {
+                                      ready: tr("ui.indexed"),
+                                      error: tr("ui.needsReview"),
+                                      pending: tr("ui.pending"),
+                                    } as Record<string, string>
+                                  )[d.state]}
+                            </small>
+                          </button>
+                        ))}
+                    {((!q && !shownDocs.length) || (q && !hits.length)) && (
+                      <div className="empty">
+                        <LibraryBig />
+                        <h2>
+                          {q ? tr("ui.noResults") : tr("ui.yourFolderIsReady")}
+                        </h2>
+                        <p>
+                          {q
+                            ? tr("ui.tryAnotherWordOrCheckTheIndexing")
+                            : tr("ui.addDocumentsInFileExplorerTheyWill")}
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )
+              ) : tab === "Context" ? (
+                <>
+                  <h2>
+                    <SlidersHorizontal size={18} />
+                    {tr("ui.academicContext")}{" "}
+                  </h2>
+                  <label>
+                    {tr("ui.workspaceInstructions")}{" "}
+                    <textarea
+                      value={instructions}
+                      onChange={(e) => I(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {tr("ui.persistentMemory")}{" "}
+                    <textarea
+                      value={memory}
+                      onChange={(e) => Y(e.target.value)}
+                    />
+                  </label>
                   <button
                     className="primary"
                     onClick={() =>
                       run(async () => {
-                        if (!edit.title.trim())
-                          throw Error(tr("ui.enterATitle"));
-                        const id = await call<string>("save", {
-                          space: chosen,
-                          ...edit,
-                        });
-                        A({ ...edit, id });
-                        await contents(chosen);
-                        M(tr("ui.savedLocally"));
+                        await action("context", { instructions, memory });
+                        M(tr("ui.contextSaved"));
                       })
                     }
                   >
-                    {tr("ui.save")}{" "}
+                    {tr("ui.saveContext")}{" "}
                   </button>
-                </div>
-                <label>
-                  {tr("ui.title")}{" "}
-                  <input
-                    value={edit.title}
-                    onChange={(e) => A({ ...edit, title: e.target.value })}
-                  />
-                </label>
-                {tab === "Programă" ? (
-                  <label>
-                    {tr("ui.status")}{" "}
-                    <select
-                      value={edit.body}
-                      onChange={(e) => A({ ...edit, body: e.target.value })}
-                    >
-                      {steps.map((s) => (
-                        <option key={s} value={s}>
-                          {label(s)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : tab === "Planificare" ? (
-                  <label>
-                    {tr("ui.dateAndTime")}{" "}
-                    <input
-                      type="datetime-local"
-                      value={edit.body}
-                      onChange={(e) => A({ ...edit, body: e.target.value })}
-                    />
-                  </label>
-                ) : (
-                  <label>
-                    {tab === "Conversații"
-                      ? tr("ui.conversationContext")
-                      : tr("ui.content")}
-                    <textarea
-                      className="editor"
-                      value={edit.body}
-                      onChange={(e) => A({ ...edit, body: e.target.value })}
-                    />
-                  </label>
-                )}
-                {tab === "Materiale" && edit.body.includes("$") && (
-                  <React.Suspense fallback={null}>
-                    <MathPreview body={edit.body} />
-                  </React.Suspense>
-                )}
-                <div className="actions">
-                  {tab === "Materiale" &&
-                    (space.format === "pdf"
-                      ? ["pdf", "docx"]
-                      : ["docx", "pdf"]
-                    ).map((fmt) => (
-                      <button
-                        key={fmt}
-                        onClick={() =>
-                          run(async () =>
-                            M(
-                              tr("ui.exportedTo") +
-                                " " +
-                                (await exportEntry(chosen, edit, fmt)),
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const profile = await call("profile");
+                        const payload = JSON.stringify(
+                          {
+                            space: space.name,
+                            instructions,
+                            memory,
+                            profile,
+                            responseLanguage: snap.aiLanguage ?? "auto",
+                            conversations: entries.filter(
+                              (e) => e.kind === "Conversații",
                             ),
-                          )
-                        }
+                          },
+                          null,
+                          2,
+                        );
+                        M(
+                          tr("ui.exportedTo") +
+                            " " +
+                            (await call("export", {
+                              space: chosen,
+                              name: "Context-" + Date.now() + ".json",
+                              bytes: Array.from(
+                                new TextEncoder().encode(payload),
+                              ),
+                            })),
+                        );
+                      })
+                    }
+                  >
+                    {tr("ui.exportMemory")}{" "}
+                  </button>
+                </>
+              ) : edit ? (
+                <>
+                  <div className="toolbar">
+                    <button onClick={() => navigate(() => A(null))}>
+                      <ArrowLeft size={16} />
+                      {tr("ui.back")}{" "}
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        run(async () => {
+                          if (!edit.title.trim())
+                            throw Error(tr("ui.enterATitle"));
+                          const id = await call<string>("save", {
+                            space: chosen,
+                            ...edit,
+                          });
+                          A({ ...edit, id });
+                          await contents(chosen);
+                          M(tr("ui.savedLocally"));
+                        })
+                      }
+                    >
+                      {tr("ui.save")}{" "}
+                    </button>
+                  </div>
+                  <label>
+                    {tr("ui.title")}{" "}
+                    <input
+                      value={edit.title}
+                      onChange={(e) => A({ ...edit, title: e.target.value })}
+                    />
+                  </label>
+                  {tab === "Programă" ? (
+                    <label>
+                      {tr("ui.status")}{" "}
+                      <select
+                        value={edit.body}
+                        onChange={(e) => A({ ...edit, body: e.target.value })}
                       >
-                        {tr("ui.export")} {fmt.toUpperCase()}
-                      </button>
-                    ))}
-                  {edit.id && (
-                    <Evidence
+                        {steps.map((s) => (
+                          <option key={s} value={s}>
+                            {label(s)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : tab === "Planificare" ? (
+                    <label>
+                      {tr("ui.dateAndTime")}{" "}
+                      <input
+                        type="datetime-local"
+                        value={edit.body}
+                        onChange={(e) => A({ ...edit, body: e.target.value })}
+                      />
+                    </label>
+                  ) : (
+                    <label>
+                      {tab === "Conversații"
+                        ? tr("ui.conversationContext")
+                        : tr("ui.content")}
+                      <textarea
+                        className="editor"
+                        aria-label={tr(
+                          tab === "Conversații"
+                            ? "ui.conversationContext"
+                            : "ui.content",
+                        )}
+                        value={edit.body}
+                        onChange={(e) => A({ ...edit, body: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {tab === "Materiale" && edit.body.includes("$") && (
+                    <React.Suspense fallback={null}>
+                      <MathPreview body={edit.body} />
+                    </React.Suspense>
+                  )}
+                  <div className="actions">
+                    {tab === "Materiale" &&
+                      (space.format === "pdf"
+                        ? ["pdf", "docx"]
+                        : ["docx", "pdf"]
+                      ).map((fmt) => (
+                        <button
+                          key={fmt}
+                          onClick={() =>
+                            run(async () =>
+                              M(
+                                tr("ui.exportedTo") +
+                                  " " +
+                                  (await exportEntry(chosen, edit, fmt)),
+                              ),
+                            )
+                          }
+                        >
+                          {tr("ui.export")} {fmt.toUpperCase()}
+                        </button>
+                      ))}
+                    {edit.id && (
+                      <Evidence
+                        space={chosen}
+                        id={edit.id}
+                        docs={docs}
+                        open={(d, a) => {
+                          T(tabs[0]);
+                          U(a);
+                          P(d);
+                        }}
+                      />
+                    )}
+                    {edit.id && (
+                      <>
+                        <button
+                          onClick={() =>
+                            run(async () => {
+                              const versions = await call<
+                                { saved: string; body: string; title: string }[]
+                              >("versions", { space: chosen, id: edit.id });
+                              open(
+                                "Istoric",
+                                versions
+                                  .map(
+                                    (x) =>
+                                      displayDate(
+                                        x.saved.replace(" ", "T") + "Z",
+                                      ) +
+                                      " · " +
+                                      x.title +
+                                      "\n" +
+                                      x.body,
+                                  )
+                                  .join("\n\n") || tr("ui.firstVersion"),
+                              );
+                            })
+                          }
+                        >
+                          {tr("ui.versionHistory")}{" "}
+                        </button>
+                        <button onClick={() => open("Șterge înregistrarea")}>
+                          {tr("ui.delete")}{" "}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="toolbar">
+                    <h2>
+                      {tab === "Planificare" ? (
+                        <CalendarDays />
+                      ) : (
+                        <NotebookPen />
+                      )}
+                      {label(tab)}
+                    </h2>
+                    <button
+                      onClick={() =>
+                        A({
+                          title: "",
+                          body: tab === "Programă" ? steps[0] : "",
+                          kind: tab,
+                        })
+                      }
+                    >
+                      <Plus size={16} />
+                      {tr("ui.add")}{" "}
+                    </button>
+                  </div>
+                  {tab === "Programă" && (
+                    <CurriculumImport
                       space={chosen}
-                      id={edit.id}
                       docs={docs}
-                      open={(d, a) => {
-                        T(tabs[0]);
-                        U(a);
-                        P(d);
+                      done={() => {
+                        void contents(chosen);
+                        M(tr("ui.requirementsImported"));
                       }}
                     />
                   )}
-                  {edit.id && (
-                    <>
-                      <button
-                        onClick={() =>
-                          run(async () => {
-                            const versions = await call<
-                              { saved: string; body: string; title: string }[]
-                            >("versions", { space: chosen, id: edit.id });
-                            open(
-                              "Istoric",
-                              versions
-                                .map(
-                                  (x) =>
-                                    displayDate(
-                                      x.saved.replace(" ", "T") + "Z",
-                                    ) +
-                                    " · " +
-                                    x.title +
-                                    "\n" +
-                                    x.body,
-                                )
-                                .join("\n\n") || tr("ui.firstVersion"),
-                            );
-                          })
-                        }
-                      >
-                        {tr("ui.versionHistory")}{" "}
-                      </button>
-                      <button onClick={() => open("Șterge înregistrarea")}>
-                        {tr("ui.delete")}{" "}
-                      </button>
-                    </>
+                  {tab === "Conversații" && (
+                    <p>{tr("ui.aiIsDisconnectedYouCanSaveConversations")} </p>
                   )}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="toolbar">
-                  <h2>
-                    {tab === "Planificare" ? <CalendarDays /> : <NotebookPen />}
-                    {label(tab)}
-                  </h2>
-                  <button
-                    onClick={() =>
-                      A({
-                        title: "",
-                        body: tab === "Programă" ? steps[0] : "",
-                        kind: tab,
-                      })
-                    }
-                  >
-                    <Plus size={16} />
-                    {tr("ui.add")}{" "}
-                  </button>
-                </div>
-                {tab === "Programă" && (
-                  <CurriculumImport
-                    space={chosen}
-                    docs={docs}
-                    done={() => {
-                      void contents(chosen);
-                      M(tr("ui.requirementsImported"));
-                    }}
-                  />
-                )}
-                {tab === "Conversații" && (
-                  <p>{tr("ui.aiIsDisconnectedYouCanSaveConversations")} </p>
-                )}
-                {filtered.map((e) => (
-                  <button
-                    className="row"
-                    key={e.id}
-                    onClick={() => A({ ...e })}
-                  >
-                    <FileText />
-                    <span>
-                      <b>{e.title}</b>
-                      <small>
-                        {tab === "Programă"
-                          ? label(e.body)
-                          : tab === "Planificare"
-                            ? displayDate(e.body)
-                            : e.body.slice(0, 100)}
-                      </small>
-                    </span>
-                  </button>
-                ))}
-                {!filtered.length && (
-                  <p className="empty">{tr("ui.noEntriesInThisWorkspace")}</p>
-                )}
-              </>
-            )}
+                  {filtered.map((e) => (
+                    <button
+                      className="row"
+                      key={e.id}
+                      onClick={() => A({ ...e })}
+                    >
+                      <FileText />
+                      <span>
+                        <b>{e.title}</b>
+                        <small>
+                          {tab === "Programă"
+                            ? label(e.body)
+                            : tab === "Planificare"
+                              ? displayDate(e.body)
+                              : e.body.slice(0, 100)}
+                        </small>
+                      </span>
+                    </button>
+                  ))}
+                  {!filtered.length && (
+                    <p className="empty">{tr("ui.noEntriesInThisWorkspace")}</p>
+                  )}
+                </>
+              )}
+            </div>
           </section>
         )}
         <footer>
           <span className="dot" />
           {tr("ui.local")} <span>·</span> {tr("ui.materialMode")}{" "}
           <span className="push" />
-          {working ? tr("ui.checkingLibrary") : tr("ui.localLibrary")}
+          {working ? tr("appearance." + working.stage) : tr("ui.localLibrary")}
         </footer>
       </main>
       {dialog && (
         <dialog
           ref={modal}
+          className={dialog === "Setări" ? "settings-dialog" : undefined}
           aria-labelledby="modal-heading"
           onCancel={(event) => {
             event.preventDefault();
@@ -1057,35 +1124,59 @@ function App() {
                 ))}
             </div>
           ) : dialog === "Setări" ? (
-            <div className="menu">
-              <h3>{tr("settings.general")}</h3>
-              <label>
-                {tr("settings.language")}
-                <select
-                  aria-label={tr("settings.language")}
-                  value={snap.language ?? "en-US"}
-                  onChange={(e) =>
-                    run(() => setPreference("language", e.target.value))
-                  }
-                >
-                  <option value="en-US">English</option>
-                  <option value="ro-RO">Română</option>
-                </select>
-              </label>
-              <label>
-                {tr("settings.aiLanguage")}
-                <select
-                  aria-label={tr("settings.aiLanguage")}
-                  value={snap.aiLanguage ?? "auto"}
-                  onChange={(e) =>
-                    run(() => setPreference("aiLanguage", e.target.value))
-                  }
-                >
-                  <option value="auto">{tr("settings.automatic")}</option>
-                  <option value="en-US">English</option>
-                  <option value="ro-RO">Română</option>
-                </select>
-              </label>
+            <div>
+              <div
+                className="settings-nav"
+                role="group"
+                aria-label={tr("ui.settings")}
+              >
+                {(["general", "appearance"] as const).map((key) => (
+                  <button
+                    key={key}
+                    aria-pressed={settingsPage === key}
+                    onClick={() => setSettingsPage(key)}
+                  >
+                    {tr(
+                      key === "general"
+                        ? "settings.general"
+                        : "appearance.title",
+                    )}
+                  </button>
+                ))}
+              </div>
+              {settingsPage === "appearance" ? (
+                <AppearanceSettings />
+              ) : (
+                <>
+                  <label>
+                    {tr("settings.language")}
+                    <select
+                      aria-label={tr("settings.language")}
+                      value={snap.language ?? "en-US"}
+                      onChange={(e) =>
+                        run(() => setPreference("language", e.target.value))
+                      }
+                    >
+                      <option value="en-US">English</option>
+                      <option value="ro-RO">Română</option>
+                    </select>
+                  </label>
+                  <label>
+                    {tr("settings.aiLanguage")}
+                    <select
+                      aria-label={tr("settings.aiLanguage")}
+                      value={snap.aiLanguage ?? "auto"}
+                      onChange={(e) =>
+                        run(() => setPreference("aiLanguage", e.target.value))
+                      }
+                    >
+                      <option value="auto">{tr("settings.automatic")}</option>
+                      <option value="en-US">English</option>
+                      <option value="ro-RO">Română</option>
+                    </select>
+                  </label>
+                </>
+              )}
             </div>
           ) : dialog === "Profil academic" ? (
             <Profile />
@@ -1210,7 +1301,14 @@ function App() {
                 <button type="button" onClick={() => G("")}>
                   {tr("ui.cancel")}{" "}
                 </button>
-                <button className="primary" disabled={selectingFolder}>
+                <button
+                  className={
+                    ["Elimină spațiul", "Șterge înregistrarea"].includes(dialog)
+                      ? "danger"
+                      : "primary"
+                  }
+                  disabled={selectingFolder}
+                >
                   {tr(
                     dialog === "newWorkspace"
                       ? "ui.chooseLocation"
@@ -1318,4 +1416,6 @@ function Reader({
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+void initializeAppearance().then(() =>
+  createRoot(document.getElementById("root")!).render(<App />),
+);

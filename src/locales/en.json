@@ -224,5 +224,44 @@
     "pathUnavailable": "The file or folder has moved or is unavailable. Check its location in File Explorer.",
     "accessDenied": "Margin cannot access that folder. Choose a location you can read and write.",
     "workspaceOverlap": "Choose a location outside your other workspace folders. Each workspace needs its own separate folder."
+  },
+  "appearance": {
+    "title": "Appearance",
+    "theme": "Theme",
+    "system": "Follow system appearance",
+    "light": "Light theme",
+    "dark": "Dark theme",
+    "accent": "Accent color",
+    "motion": "Animations",
+    "reduce": "Reduce motion",
+    "systemMotion": "System reduced motion always takes priority.",
+    "reset": "Reset appearance",
+    "saveError": "Couldn’t save appearance. Try again.",
+    "themes": {
+      "matte": "Matte Black",
+      "midnight": "Midnight",
+      "graphite": "Graphite",
+      "oled": "OLED",
+      "paper": "Paper",
+      "snow": "Snow",
+      "forest": "Forest",
+      "nord": "Nord"
+    },
+    "accents": {
+      "default": "Theme default",
+      "neutral": "Neutral",
+      "blue": "Blue",
+      "green": "Green",
+      "purple": "Purple",
+      "amber": "Amber",
+      "red": "Red"
+    },
+    "modes": {
+      "off": "Off",
+      "subtle": "Subtle",
+      "refined": "Refined"
+    },
+    "processing": "Indexing",
+    "ocr": "Recognizing text"
   }
 }

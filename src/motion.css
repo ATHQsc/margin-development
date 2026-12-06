@@ -1,0 +1,159 @@
+:root {
+  --hover-time: 110ms;
+  --press-time: 80ms;
+  --tooltip-time: 135ms;
+  --menu-time: 160ms;
+  --tab-time: 160ms;
+  --dialog-time: 195ms;
+  --sidebar-time: 205ms;
+  --theme-time: 175ms;
+  --navigation-ms: 175;
+  --travel: 5px;
+  --slide: -6px;
+  --enter-scale: 0.99;
+  --press-scale: 0.985;
+  --enter-opacity: 0.86;
+  --dialog-opacity: 0.95;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 0.8, 0.2);
+}
+:root[data-motion="subtle"] {
+  --hover-time: 95ms;
+  --press-time: 70ms;
+  --dialog-time: 115ms;
+  --sidebar-time: 0ms;
+  --menu-time: 100ms;
+  --navigation-ms: 100;
+  --travel: 0px;
+  --slide: 0px;
+  --enter-scale: 1;
+  --press-scale: 1;
+  --theme-time: 100ms;
+}
+:root[data-motion="off"] {
+  --navigation-ms: 0;
+}
+:root,
+aside,
+dialog {
+  transition:
+    background-color var(--theme-time) var(--ease-out),
+    color var(--theme-time) var(--ease-out);
+}
+.app {
+  transition: grid-template-columns var(--sidebar-time) var(--ease-out);
+}
+.app aside {
+  transition:
+    opacity var(--menu-time) var(--ease-out),
+    transform var(--sidebar-time) var(--ease-out),
+    background-color var(--theme-time),
+    visibility 0s;
+}
+.app.compact aside {
+  transform: translateX(var(--slide));
+  transition-delay: 0s, 0s, 0s, var(--sidebar-time);
+}
+button,
+.theme-option,
+input,
+select,
+textarea {
+  transition:
+    background-color var(--hover-time) var(--ease-out),
+    color var(--hover-time) var(--ease-out),
+    border-color var(--hover-time) var(--ease-out),
+    transform var(--press-time) var(--ease-out);
+}
+button:enabled:active {
+  transform: scale(var(--press-scale));
+}
+button:disabled {
+  transition: none;
+}
+dialog[open] {
+  animation: dialog-in var(--dialog-time) var(--ease-out);
+}
+dialog[open]::backdrop {
+  animation: fade-in var(--dialog-time) var(--ease-out);
+}
+dialog .menu,
+details[open] > :not(summary) {
+  animation: panel-in var(--menu-time) var(--ease-out);
+}
+.notice {
+  animation: panel-in var(--tab-time) var(--ease-out);
+}
+@keyframes dialog-in {
+  from {
+    opacity: var(--dialog-opacity);
+    transform: translateY(var(--travel)) scale(var(--enter-scale));
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: var(--enter-opacity);
+    transform: translateY(var(--travel));
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-motion="off"],
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after,
+:root[data-motion="off"] *::backdrop {
+  transition: none !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --navigation-ms: 0;
+  }
+  :root,
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+:root[data-palette-instant],
+:root[data-palette-instant] * {
+  transition-duration: 0s !important;
+}
+[data-tip] {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  pointer-events: none;
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 400;
+  border-radius: 4px;
+  white-space: nowrap;
+  background: var(--tooltip);
+  color: var(--text);
+  border: 1px solid var(--control-border);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--tooltip-time) var(--ease-out);
+}
+[data-tip]:is(:focus-visible, :hover)::after {
+  opacity: 1;
+  visibility: visible;
+}
+header [data-tip]::after {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}

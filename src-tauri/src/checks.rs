@@ -553,3 +553,59 @@ fn moved_workspace_preserves_project_and_document_identity() -> Result<()> {
     assert_eq!(state(&c)?["spaces"][0]["id"], other_project["id"]);
     Ok(())
 }
+
+#[test]
+fn appearance_is_global_optional_and_validated() -> Result<()> {
+    let path = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&path.0)?;
+    let db = path.0.join("existing.sqlite");
+    let mut c = open(&db)?;
+    migrate(&mut c)?;
+    c.execute(
+        "INSERT OR REPLACE INTO settings VALUES('language','ro-RO')",
+        [],
+    )?;
+    assert_eq!(
+        dispatch(&mut c, "appearance", json!({}))?,
+        serde_json::Value::Null
+    );
+    let valid = json!({"theme":"forest","accent":"blue","motion":"subtle","system":true,"reduce":false,"dark":"nord","light":"paper"});
+    dispatch(&mut c, "setAppearance", json!({"value":valid}))?;
+    drop(c);
+    let mut c = open(&db)?;
+    for (field, invalid) in [
+        ("theme", json!("unknown")),
+        ("light", json!("oled")),
+        ("motion", json!("fast")),
+        ("system", json!("yes")),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = invalid;
+        assert!(dispatch(&mut c, "setAppearance", json!({"value":bad})).is_err());
+    }
+    assert_eq!(dispatch(&mut c, "appearance", json!({}))?, valid);
+    assert_eq!(preference(&c, "language", "")?, "ro-RO");
+    assert!(root(&c).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "Creates the private Windows desktop regression fixture"]
+fn prepare_desktop_workspace() -> Result<()> {
+    let path =
+        std::path::PathBuf::from(std::env::var_os("MARGIN_FIXTURE_DIR").ok_or("missing fixture")?)
+            .canonicalize()?;
+    if path.parent() != Some(std::env::temp_dir().canonicalize()?.as_path())
+        || !path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .starts_with("margin-check-")
+        || fs::read_dir(&path)?.next().is_some()
+    {
+        return Err("expected an empty temporary test profile".into());
+    }
+    let mut c = open(&path.join("library.sqlite"))?;
+    migrate(&mut c)?;
+    create_workspace(&mut c, &path, "Academic")
+}

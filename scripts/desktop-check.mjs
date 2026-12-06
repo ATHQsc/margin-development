@@ -13,12 +13,36 @@ const server = createServer();
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 await new Promise((r) => server.close(r));
-const audit = process.argv[2] === "--audit";
-const installedExecutable = audit ? undefined : process.argv[2];
+const prepared = process.argv.includes("--prepared");
+const appearance = process.argv.includes("--appearance");
+const audit = process.argv.includes("--audit");
+const installedExecutable = process.argv[2]?.startsWith("--")
+  ? undefined
+  : process.argv[2];
+if (prepared) {
+  await promisify(execFile)(
+    "cargo",
+    [
+      "test",
+      "--locked",
+      "--offline",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "checks::prepare_desktop_workspace",
+      "--",
+      "--ignored",
+      "--exact",
+    ],
+    { env: { ...process.env, MARGIN_FIXTURE_DIR: profile }, windowsHide: true },
+  );
+}
 const launch = () =>
   spawn(
     installedExecutable ||
-      (audit && process.argv[3]) ||
+      (audit &&
+        process.argv[3] &&
+        !process.argv[3].startsWith("--") &&
+        process.argv[3]) ||
       path.resolve("src-tauri/target/debug/margin.exe"),
     [],
     {
@@ -87,16 +111,23 @@ async function attach() {
   });
   return p;
 }
-try {
-  let p = await attach();
+async function check(p) {
+  if (process.argv.includes("--appearance-setup")) {
+    const { checkSetupThemes } = await import("./appearance-check.mjs");
+    return checkSetupThemes(p, artifacts);
+  }
   if (!installedExecutable) {
     const button = (name) => p.getByRole("button", { name, exact: true });
-    await button("New workspace").waitFor();
-    await p.screenshot({ path: path.join(artifacts, "workspace-setup.png") });
-    await button("New workspace").click();
-    await p.getByLabel("Name", { exact: true }).fill("Academic");
-    await button("Choose location…").click();
-    await selectFolder(profile);
+    if (!prepared) {
+      await button("New workspace").waitFor();
+      await p.screenshot({
+        path: path.join(artifacts, "workspace-setup.png"),
+      });
+      await button("New workspace").click();
+      await p.getByLabel("Name", { exact: true }).fill("Academic");
+      await button("Choose location…").click();
+      await selectFolder(profile);
+    }
     await button("New project").first().waitFor();
     assert.equal(
       await fs
@@ -152,7 +183,22 @@ try {
       "PASS fresh defaults, bilingual workspaces, preference independence",
     );
   }
-  if (audit) {
+  if (appearance) {
+    const { checkAppearance } = await import("./appearance-check.mjs");
+    await checkAppearance(p, artifacts, profile);
+    proc.kill();
+    await new Promise((resolve) => proc.once("exit", resolve));
+    proc = launch();
+    p = await attach();
+    await p.locator("html[data-theme=paper][data-motion=subtle]").waitFor();
+    assert.equal(
+      await p.evaluate(() =>
+        document.documentElement.style.getPropertyValue("--accent"),
+      ),
+      "#654887",
+    );
+    console.log("PASS appearance persisted after native process restart");
+  } else if (audit) {
     await checkInteractions(p, artifacts, profile);
   } else if (installedExecutable) {
     await p
@@ -332,10 +378,20 @@ try {
     await p.getByText(/^Your workspace folder is unavailable/).waitFor();
     assert.equal(await p.getByText(/os error 3/i).count(), 0);
     await fs.rename(disconnected, originalWorkspace);
-    await p
-      .getByRole("button", { name: "Open existing workspace", exact: true })
-      .click();
-    await selectFolder(originalWorkspace);
+    const reopen = p.getByRole("button", {
+      name: "Open existing workspace",
+      exact: true,
+    });
+    if (prepared) {
+      assert.ok(await reopen.isEnabled());
+      proc.kill();
+      await new Promise((resolve) => proc.once("exit", resolve));
+      proc = launch();
+      p = await attach();
+    } else {
+      await reopen.click();
+      await selectFolder(originalWorkspace);
+    }
     await p
       .getByRole("button", { name: "Pregătire admitere", exact: true })
       .click();
@@ -348,6 +404,9 @@ try {
       "PASS missing workspace recovery in the native interface, including existing project memory",
     );
   }
+}
+try {
+  await check(await attach());
 } finally {
   proc.kill();
 }
