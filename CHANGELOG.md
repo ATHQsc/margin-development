@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Added the Windows builder with prerequisite checks and explicit download consent. Offline build errors report their cause before any download is offered.
+- Applied the folded-book artwork to the Windows executable and application sidebar.
+
 ## 0.1.4 — Appearance & Motion Update
 
 - Added eight built-in themes with live previews, six optional accent presets, separate light and dark system themes and a global appearance reset.

@@ -126,6 +126,11 @@ async function check(p) {
       await button("New workspace").click();
       await p.getByLabel("Name", { exact: true }).fill("Academic");
       await button("Choose location…").click();
+      await selectFolder("--cancel");
+      await p.getByRole("dialog").waitFor({ state: "hidden" });
+      await button("New workspace").click();
+      await p.getByLabel("Name", { exact: true }).fill("Academic");
+      await button("Choose location…").click();
       await selectFolder(profile);
     }
     await button("New project").first().waitFor();

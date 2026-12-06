@@ -397,9 +397,7 @@ function App() {
     <div className={"app " + (side ? "" : "compact")}>
       <aside id="workspace-sidebar" inert={!side}>
         <div className="brand">
-          <span aria-hidden="true" className="monogram">
-            M
-          </span>
+          <img src="/margin-book.png" width="26" height="26" alt="" />
           <b>Margin</b>
         </div>
         {snap.root && (

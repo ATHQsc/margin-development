@@ -1,3 +1,9 @@
+# v0.1.5 verification
+
+The Windows builder produced Margin.exe using cached dependencies. Verified version 0.1.5 and compared the 32-pixel icon extracted from the executable with the approved ICO. All pixels matched. Builder tests covered consent, invalid responses, cache misses and local failures. Seven frontend tests and twelve Rust tests passed.
+
+A temporary Windows profile exercised native picker cancellation, one explicit retry, successful workspace and project creation, all six folders, and persistence after restart. The desktop regression also passed offline OCR, PDF/DOCX export and ingestion, search, backup and recovery. Windows Sandbox and a clean VM were unavailable on the test host. First-time installation of system prerequisites on a clean Windows image remains pending.
+
 # v0.1.4 verification
 
 Tested on 64-bit Windows in temporary profiles. Seven frontend tests and 12 Rust tests passed. The separate Rust fixture builder was invoked explicitly for desktop tests. A populated copy of the preceding release's synthetic database retained its four project IDs, six document IDs and hashes, saved material, memory and language settings after changing appearance. No database migration or document reindex is needed.

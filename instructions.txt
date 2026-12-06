@@ -1,4 +1,4 @@
-MARGIN 0.1.4 — Windows development
+MARGIN 0.1.5 — Windows development
 
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
@@ -13,6 +13,7 @@ Run the following commands in the directory containing package.json:
 Leave the terminal open while using the app. Press Ctrl+C to stop. Choose New workspace, enter its name, then select the parent folder where Margin should create it. Choose New project to add a project. To reuse an earlier library, choose Open existing workspace and select its root folder. The debug application uses a separate MarginDevelopment.Dev database under LocalAppData. It reads and indexes whichever library you explicitly select.
 
 Tests:
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-builder.ps1
   npm test -- --run
   npm run build
   cargo test --locked --manifest-path src-tauri/Cargo.toml
@@ -36,7 +37,7 @@ Production compilation from source:
 
 Portable package:
   node scripts/portable.mjs
-  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.4-windows-x64.zip.
+  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.5-windows-x64.zip.
   Keep the Windows folder together. Double-click Margin.exe on 64-bit Windows with the Microsoft Edge WebView2 Runtime. No installer is launched. The script maps developer paths in the Rust build and checks the resulting files for local machine paths.
 
 Update a clean checkout:

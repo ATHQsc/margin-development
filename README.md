@@ -26,3 +26,7 @@ npm run tauri dev
 ```
 
 [Latest release](https://github.com/ATHQsc/margin-development/releases/latest) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+
+## Contributions
+
+MarginDevelopment maintains Margin and supplied its folded-book artwork. OpenAI Codex contributed code, Windows build tooling, automated tests and release documentation.

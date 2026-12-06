@@ -6,7 +6,24 @@ $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Insta
 
 function Ask($description) {
     Write-Host $description
-    return ((Read-Host 'Allow this download and setup? [y/N]') -eq 'y')
+    while ($true) {
+        switch -Regex (([string](Read-Host 'Allow this download and setup? [y/N]')).Trim()) {
+            '^(y|yes)$' { return $true }
+            '^(n|no)?$' { return $false }
+            default { Write-Host 'Please enter yes or no.' }
+        }
+    }
+}
+function Test-OfflineDependencies($program, [string[]]$arguments, $cacheError) {
+    # Windows PowerShell wraps redirected native stderr in ErrorRecord objects.
+    $ErrorActionPreference = 'Continue'
+    $output = & $program @arguments 2>&1
+    $code = $LASTEXITCODE
+    $lines = @($output | ForEach-Object { $_.ToString() })
+    $lines | ForEach-Object { Write-Host $_ }
+    if ($code -eq 0) { return $true }
+    if ($lines -match $cacheError) { return $false }
+    throw "$program failed offline (exit $code). See the error above."
 }
 function Run($program, [string[]]$arguments) {
     & $program @arguments
@@ -31,7 +48,13 @@ function NodeReady {
 function RustReady {
     if (!(Get-Command rustup.exe -ErrorAction SilentlyContinue)) { return $false }
     $installed = & rustup.exe toolchain list
-    return [bool]($installed -match "^$toolchain( |$)")
+    if (!($installed -match "^$toolchain( |$)")) { return $false }
+    foreach ($tool in 'cargo','rustc') {
+        if (!(Get-Command "$tool.exe" -ErrorAction SilentlyContinue)) { return $false }
+        & $tool "+$toolchain" --version | Out-Null
+        if ($LASTEXITCODE -ne 0) { return $false }
+    }
+    return $true
 }
 function VisualStudioPath([switch]$WithCompiler) {
     $where = Join-Path $vsInstaller 'vswhere.exe'
@@ -67,6 +90,7 @@ function Require-Tool($name, $check, $install) {
     & $install
     if (!(& $check)) { throw "$name is still unavailable. Finish any requested Windows restart and rerun builder.bat." }
 }
+if ($MyInvocation.InvocationName -eq '.') { return }
 try {
     if (![Environment]::Is64BitOperatingSystem -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Run this builder from 64-bit Windows on an x64 PC.' }
     foreach ($file in 'package-lock.json','src-tauri/Cargo.lock','scripts/portable.mjs') {
@@ -99,14 +123,12 @@ try {
     $env:RUSTUP_TOOLCHAIN = $toolchain
     $env:CARGO_NET_OFFLINE = 'true'
     Write-Host 'Preparing locked npm and Cargo dependencies from local caches (OCR, PDF, Tauri and SQLite).'
-    & npm.cmd ci --offline --ignore-scripts --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) {
+    if (!(Test-OfflineDependencies npm.cmd @('ci','--offline','--ignore-scripts','--no-audit','--no-fund') '\bENOTCACHED\b')) {
         if (!(Ask 'Fetch the JavaScript packages in package-lock.json from npm, including OCR models and PDF libraries?')) { throw 'Dependency download declined.' }
         Run npm.cmd @('ci','--ignore-scripts','--no-audit','--no-fund')
     }
     $fetch = @('fetch','--locked','--target','x86_64-pc-windows-msvc','--manifest-path','src-tauri/Cargo.toml')
-    & cargo.exe @fetch --offline
-    if ($LASTEXITCODE -ne 0) {
+    if (!(Test-OfflineDependencies cargo.exe ($fetch + '--offline') '(attempting to make an HTTP request|can.t checkout|no matching package named.*found).*offline|using offline mode.*--offline')) {
         if (!(Ask 'Fetch the Rust packages in Cargo.lock from crates.io, including Tauri and SQLite?')) { throw 'Dependency download declined.' }
         $env:CARGO_NET_OFFLINE = 'false'
         Run cargo.exe $fetch
