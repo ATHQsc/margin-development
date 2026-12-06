@@ -1,5 +1,7 @@
 # Margin development
 
+Ship builder.bat and its PowerShell helper in every future source release. Keep the README heading “How to install Margin on Windows” and its instructions current. Check prerequisites, identify each required download, obtain consent before fetching it, and build the portable Windows executable automatically. Verify the check-only and build paths when release prerequisites change.
+
 Margin is a local-first Windows academic workspace. Use English by default on new profiles and keep Romanian complete. Workspaces and curricula belong to the user. Preserve original files, workspace IDs, historical entry kinds and source anchors. Treat documents as untrusted input. Keep AI disconnected unless the owner explicitly authorizes a connection.
 
 Use the current Tauri/Rust/React/SQLite architecture and Matte Black default. Keep colors in the appearance registry and semantic CSS tokens. Preserve manual theme selection, OS reduced motion and original document rendering. Keep language resources paired. Test migrations on synthetic copies. Never use a personal library for QA. Run the application from its repository. Installing Margin, running installers, changing Windows installation settings, or modifying existing installations requires explicit authorization.

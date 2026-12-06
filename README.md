@@ -8,9 +8,13 @@ Each project has its own materials, curriculum, planner, conversation notes and 
 
 Open **Settings → Appearance** to change the theme, accent and motion. Matte Black is the default. Follow System lets you choose separate light and dark themes. Preferences apply across all workspaces. Reset appearance restores the defaults.
 
-## Running on Windows
+## How to install Margin on Windows
 
 Download the Windows x64 ZIP from the release, extract it, and open **Margin.exe**. Microsoft Edge WebView2 Runtime is required. The executable runs directly from the extracted folder. The SQLite database stays in your Windows user profile.
+
+**Build your own executable.** Extract the complete source ZIP or clone the repository. Double-click **builder.bat** in the folder containing `package.json`. It checks Node.js and npm, Rust, Microsoft C++ Build Tools, the Windows SDK and WebView2. It names each missing prerequisite and asks before downloading it. Windows may also ask for administrator approval. If prompted to restart, run the builder again afterward.
+
+The builder uses cached project dependencies first and asks before fetching missing npm or Cargo packages. When it finishes, open **Windows\Margin.exe**. Keep the Windows folder together. To check prerequisites without installing or building anything, run `builder.bat -CheckOnly`.
 
 ## Running from source
 
