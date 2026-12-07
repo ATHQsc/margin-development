@@ -25,7 +25,12 @@ try {
       memory: "",
     };
     const folder = "Library\\Field";
-    const fixture = (window.fixture = { armed: false, pending: [], folder });
+    const fixture = (window.fixture = {
+      armed: false,
+      pending: [],
+      saves: [],
+      folder,
+    });
     const rows = (name) => ({
       docs: [
         {
@@ -56,6 +61,10 @@ try {
               )
             : rows("original.txt");
         if (op === "context") throw "error.accessDenied";
+        if (op === "save")
+          return new Promise((resolve) =>
+            fixture.saves.push({ args, resolve }),
+          );
         if (op === "folders") return [{ id: "field", path: folder }];
         if (op === "search")
           return [
@@ -110,6 +119,23 @@ try {
   await button("Library").click();
   await button("Keep editing").click();
   assert.equal(await memory.inputValue(), "Unsaved memory");
+  await button("Materials").click();
+  await button("Discard changes").click();
+  await button("Add").click();
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await title.fill("Earlier draft");
+  await button("Save").click();
+  await page.waitForFunction(() => window.fixture.saves.length === 1);
+  await button("Back").click();
+  await button("Discard changes").click();
+  await button("Add").click();
+  await title.fill("Later draft");
+  await page.evaluate(() => window.fixture.saves[0].resolve("earlier-id"));
+  await button("Save").click();
+  await page.waitForFunction(() => window.fixture.saves.length === 2);
+  const saved = await page.evaluate(() => window.fixture.saves[1].args);
+  assert.equal(saved.id, undefined);
+  assert.equal(saved.title, "Later draft");
   assert.deepEqual(errors, []);
   console.log(
     "PASS reversed document refreshes, folder/project search scope and draft retention after a failed save",

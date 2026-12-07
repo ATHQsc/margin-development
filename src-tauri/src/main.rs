@@ -3,6 +3,8 @@ mod backups;
 mod commands;
 mod folders;
 mod library;
+mod platform;
+mod search;
 mod watch;
 use serde_json::Value;
 use std::path::PathBuf;

@@ -7,14 +7,12 @@ import {
   num,
   label,
   displayDate,
-  locale,
   setLocale,
 } from "./i18n";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { initializeAppearance, revealWindow } from "./appearance";
 import { Profile } from "./Profile";
-import { readSource, changed } from "./api";
-import { Evidence } from "./Evidence";
+
 import { CurriculumImport } from "./CurriculumImport";
 import { Folders } from "./Folders";
 import { Dashboard } from "./Dashboard";
@@ -36,78 +34,14 @@ import {
   CalendarDays,
   LibraryBig,
   X,
-  ArrowLeft,
-  RefreshCw,
 } from "lucide-react";
-import {
-  call,
-  filename,
-  type Snapshot,
-  type Doc,
-  type Entry,
-  type Page,
-  type Hit,
-} from "./api";
-import { indexNext, pdf } from "./extract";
-import { exportEntry } from "./export";
+import { call, filename, type Snapshot, type Doc, type Entry } from "./api";
+import { Reader } from "./DocumentReader";
+import { ProjectTabs, tabs } from "./ProjectTabs";
+import { useLibrarySearch } from "./useLibrarySearch";
+import { useIndexing } from "./useIndexing";
+import { EntryEditor, steps } from "./EntryEditor";
 import "./style.css";
-const tabs = [
-  "Bibliotecă",
-  "Materiale",
-  "Context",
-  "Programă",
-  "Planificare",
-  "Conversații",
-];
-const MathPreview = React.lazy(() => import("./MathPreview"));
-function ProjectTabs({
-  active,
-  select,
-}: {
-  active: string;
-  select: (id: string) => void;
-}) {
-  const bar = useRef<HTMLDivElement>(null);
-  React.useLayoutEffect(() => {
-    const el = bar.current!;
-    const button = el.querySelector<HTMLButtonElement>(
-      '[aria-current="page"]',
-    )!;
-    const align = () => {
-      el.style.setProperty("--tab-left", button.offsetLeft + "px");
-      el.style.setProperty("--tab-width", String(button.offsetWidth));
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(el);
-    el.querySelectorAll("button").forEach((item) => observer.observe(item));
-    return () => observer.disconnect();
-  }, [active]);
-  return (
-    <div className="tabs" ref={bar}>
-      {tabs.map((id) => (
-        <button
-          key={id}
-          aria-current={active === id ? "page" : undefined}
-          onClick={() => {
-            if (id !== active) select(id);
-          }}
-        >
-          {label(id)}
-        </button>
-      ))}
-      <span className="tab-indicator" aria-hidden="true" />
-    </div>
-  );
-}
-const steps = [
-  "Materiale lipsă",
-  "Materiale disponibile",
-  "Materiale pregătite",
-  "În studiu",
-  "Recapitulat",
-  "Evaluat",
-];
 function App() {
   useTranslation();
   React.useLayoutEffect(revealWindow, []);
@@ -120,7 +54,6 @@ function App() {
     [entries, E] = useState<Entry[]>([]),
     [tab, T] = useState(tabs[0]),
     [q, Q] = useState(""),
-    [searchResults, H] = useState<{ key: string; rows: Hit[] } | null>(null),
     [err, F] = useState(""),
     [msg, M] = useState(""),
     [dialog, G] = useState(""),
@@ -128,10 +61,7 @@ function App() {
     [edit, A] = useState<Entry | null>(null),
     [view, P] = useState<Doc | null>(null),
     [arch, R] = useState(false),
-    [side, B] = useState(true),
-    [working, W] = useState<{ id: string; stage: "processing" | "ocr" } | null>(
-      null,
-    );
+    [side, B] = useState(true);
   const [overview, O] = useState(false),
     [anchor, U] = useState("");
   const space = snap.spaces.find((x) => x.id === chosen),
@@ -291,7 +221,6 @@ function App() {
   useEffect(() => {
     D([]);
     E([]);
-    H(null);
     P(null);
     A(null);
     Q("");
@@ -300,82 +229,45 @@ function App() {
   useEffect(() => {
     setContextDraft(null);
   }, [chosen]);
-  useEffect(() => {
-    if (!snap.root) return;
-    let off = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let lastScan = 0;
-    async function tick() {
-      let busy = false;
-      let scanned = false;
-      try {
-        if (
-          Date.now() - lastScan > 60000 ||
-          (await changed().catch(() => true))
-        ) {
-          await call("scan");
-          scanned = true;
-          lastScan = Date.now();
-          await refresh();
-        }
-        if (!off) {
-          busy = await indexNext((id, stage) => {
-            if (!off) W({ id, stage });
-          });
-          if (!off && (busy || scanned)) await contents(live.current);
-        }
-      } catch (e) {
-        if (!off) {
-          await refresh();
-          if (!off) F(message(e));
-        }
-      } finally {
-        if (!off) {
-          W(null);
-          timer = setTimeout(tick, busy ? 100 : 3500);
-        }
-      }
+  const working = useIndexing(snap.root, {
+    refresh,
+    reloadDocuments: () => contents(live.current),
+    report: F,
+  });
+  const {
+    folder,
+    setFolder,
+    wholeProject,
+    setWholeProject,
+    query,
+    searchFolder,
+    searching,
+    hits,
+    shownDocs,
+  } = useLibrarySearch(chosen, docs, q, F);
+  const savingEntry = useRef(false);
+  const entrySession = useRef(0);
+  function openEntry(entry: Entry) {
+    entrySession.current++;
+    A(entry);
+  }
+  async function saveEntry() {
+    if (!edit || savingEntry.current) return;
+    if (!edit.title.trim()) throw Error(tr("ui.enterATitle"));
+    savingEntry.current = true;
+    const session = entrySession.current;
+    try {
+      const id = await call<string>("save", { space: chosen, ...edit });
+      if (live.current !== chosen || entrySession.current !== session) return;
+      A((current) =>
+        current && current.id === edit.id ? { ...current, id } : current,
+      );
+      await contents(chosen);
+      if (live.current === chosen) M(tr("ui.savedLocally"));
+    } finally {
+      savingEntry.current = false;
     }
-    void tick();
-    return () => {
-      off = true;
-      clearTimeout(timer);
-    };
-  }, [snap.root]);
-  const [folder, setFolder] = useState("");
-  const [wholeProject, setWholeProject] = useState(false);
-  useEffect(() => {
-    setFolder("");
-    setWholeProject(false);
-  }, [chosen]);
-  const query = q.trim();
-  const searchFolder = wholeProject ? "" : folder;
-  const searchKey = JSON.stringify([chosen, searchFolder, query]);
-  const hits = searchResults?.key === searchKey ? searchResults.rows : [];
-  const searching = Boolean(query && searchResults?.key !== searchKey);
-  useEffect(() => {
-    let stale = false;
-    if (!query || !chosen) {
-      H(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      call<Hit[]>("search", { space: chosen, folder: searchFolder, query })
-        .then((r) => {
-          if (!stale) H({ key: searchKey, rows: r });
-        })
-        .catch((e) => {
-          if (!stale) {
-            H({ key: searchKey, rows: [] });
-            F(message(e));
-          }
-        });
-    }, 150);
-    return () => {
-      stale = true;
-      clearTimeout(timer);
-    };
-  }, [query, chosen, docs, searchFolder, searchKey]);
+  }
   function open(d: string, v = "") {
     if (!modal.current)
       returnFocus.current =
@@ -471,12 +363,6 @@ function App() {
     }
     fn();
   }
-  const visibleDocs = folder
-    ? docs.filter((d) => d.relativePath.startsWith(folder + "\\"))
-    : docs;
-  const shownDocs = [...visibleDocs].sort((a, b) =>
-    a.path.localeCompare(b.path, locale(), { numeric: true }),
-  );
   const filtered = entries.filter((e) => e.kind === tab);
   const shown = snap.spaces.filter((s) => Boolean(s.archived) === arch);
   return (
@@ -888,151 +774,26 @@ function App() {
                   </button>
                 </>
               ) : edit ? (
-                <>
-                  <div className="toolbar">
-                    <button onClick={() => navigate(() => A(null))}>
-                      <ArrowLeft size={16} />
-                      {tr("ui.back")}{" "}
-                    </button>
-                    <button
-                      className="primary"
-                      onClick={() =>
-                        run(async () => {
-                          if (!edit.title.trim())
-                            throw Error(tr("ui.enterATitle"));
-                          const id = await call<string>("save", {
-                            space: chosen,
-                            ...edit,
-                          });
-                          A({ ...edit, id });
-                          await contents(chosen);
-                          M(tr("ui.savedLocally"));
-                        })
-                      }
-                    >
-                      {tr("ui.save")}{" "}
-                    </button>
-                  </div>
-                  <label>
-                    {tr("ui.title")}{" "}
-                    <input
-                      value={edit.title}
-                      onChange={(e) => A({ ...edit, title: e.target.value })}
-                    />
-                  </label>
-                  {tab === "Programă" ? (
-                    <label>
-                      {tr("ui.status")}{" "}
-                      <select
-                        value={edit.body}
-                        onChange={(e) => A({ ...edit, body: e.target.value })}
-                      >
-                        {steps.map((s) => (
-                          <option key={s} value={s}>
-                            {label(s)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : tab === "Planificare" ? (
-                    <label>
-                      {tr("ui.dateAndTime")}{" "}
-                      <input
-                        type="datetime-local"
-                        value={edit.body}
-                        onChange={(e) => A({ ...edit, body: e.target.value })}
-                      />
-                    </label>
-                  ) : (
-                    <label>
-                      {tab === "Conversații"
-                        ? tr("ui.conversationContext")
-                        : tr("ui.content")}
-                      <textarea
-                        className="editor"
-                        aria-label={tr(
-                          tab === "Conversații"
-                            ? "ui.conversationContext"
-                            : "ui.content",
-                        )}
-                        value={edit.body}
-                        onChange={(e) => A({ ...edit, body: e.target.value })}
-                      />
-                    </label>
-                  )}
-                  {tab === "Materiale" && edit.body.includes("$") && (
-                    <React.Suspense fallback={null}>
-                      <MathPreview body={edit.body} />
-                    </React.Suspense>
-                  )}
-                  <div className="actions">
-                    {tab === "Materiale" &&
-                      (space.format === "pdf"
-                        ? ["pdf", "docx"]
-                        : ["docx", "pdf"]
-                      ).map((fmt) => (
-                        <button
-                          key={fmt}
-                          onClick={() =>
-                            run(async () =>
-                              M(
-                                tr("ui.exportedTo") +
-                                  " " +
-                                  (await exportEntry(chosen, edit, fmt)),
-                              ),
-                            )
-                          }
-                        >
-                          {tr("ui.export")} {fmt.toUpperCase()}
-                        </button>
-                      ))}
-                    {edit.id && (
-                      <Evidence
-                        space={chosen}
-                        id={edit.id}
-                        docs={docs}
-                        open={(d, a) => {
-                          T(tabs[0]);
-                          U(a);
-                          P(d);
-                        }}
-                      />
-                    )}
-                    {edit.id && (
-                      <>
-                        <button
-                          onClick={() =>
-                            run(async () => {
-                              const versions = await call<
-                                { saved: string; body: string; title: string }[]
-                              >("versions", { space: chosen, id: edit.id });
-                              open(
-                                "Istoric",
-                                versions
-                                  .map(
-                                    (x) =>
-                                      displayDate(
-                                        x.saved.replace(" ", "T") + "Z",
-                                      ) +
-                                      " · " +
-                                      x.title +
-                                      "\n" +
-                                      x.body,
-                                  )
-                                  .join("\n\n") || tr("ui.firstVersion"),
-                              );
-                            })
-                          }
-                        >
-                          {tr("ui.versionHistory")}{" "}
-                        </button>
-                        <button onClick={() => open("Șterge înregistrarea")}>
-                          {tr("ui.delete")}{" "}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </>
+                <EntryEditor
+                  edit={edit}
+                  project={chosen}
+                  format={space.format}
+                  docs={docs}
+                  change={A}
+                  back={() => navigate(() => A(null))}
+                  save={() => run(saveEntry)}
+                  open={open}
+                  run={run}
+                  notify={M}
+                  openSource={(d, a) =>
+                    navigate(() => {
+                      A(null);
+                      T(tabs[0]);
+                      U(a);
+                      P(d);
+                    })
+                  }
+                />
               ) : (
                 <>
                   <div className="toolbar">
@@ -1046,7 +807,7 @@ function App() {
                     </h2>
                     <button
                       onClick={() =>
-                        A({
+                        openEntry({
                           title: "",
                           body: tab === "Programă" ? steps[0] : "",
                           kind: tab,
@@ -1074,7 +835,7 @@ function App() {
                     <button
                       className="row"
                       key={e.id}
-                      onClick={() => A({ ...e })}
+                      onClick={() => openEntry({ ...e })}
                     >
                       <FileText />
                       <span>
@@ -1399,98 +1160,6 @@ function App() {
         </dialog>
       )}
     </div>
-  );
-}
-function Reader({
-  doc,
-  anchor,
-  back,
-  retry,
-}: {
-  doc: Doc;
-  anchor: string;
-  back: () => void;
-  retry: () => void;
-}) {
-  const [pages, P] = useState<Page[]>([]),
-    [n, N] = useState(Math.max(0, Number(anchor.match(/\d+/)?.[0] || 1) - 1)),
-    [img, I] = useState(""),
-    [err, F] = useState("");
-  useEffect(() => {
-    let gone = false,
-      url = "";
-    async function read() {
-      const p = await call<Page[]>("pages", { doc: doc.id });
-      if (gone) return;
-      P(p);
-      const ext = doc.path.split(".").pop()?.toLowerCase();
-      if (!["pdf", "png", "jpg", "jpeg", "webp"].includes(ext || "")) return;
-      const bytes = new Uint8Array(await readSource(doc.id));
-      if (gone) return;
-      if (ext === "pdf") {
-        const reader = await pdf(bytes);
-        try {
-          const page = await reader.getPage(n + 1);
-          const bounds = page.getViewport({ scale: 1 });
-          const viewport = page.getViewport({
-            scale: Math.min(1.2, 2400 / Math.max(bounds.width, bounds.height)),
-          });
-          const canvas = document.createElement("canvas");
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          await page.render({ canvas, viewport }).promise;
-          if (!gone) I(canvas.toDataURL());
-        } finally {
-          await reader.loadingTask.destroy();
-        }
-      } else {
-        url = URL.createObjectURL(new Blob([bytes]));
-        if (!gone) I(url);
-      }
-    }
-    I("");
-    F("");
-    void read().catch((e) => {
-      if (!gone) F(message(e));
-    });
-    return () => {
-      gone = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [doc.id, n]);
-  return (
-    <>
-      <button onClick={back}>
-        <ArrowLeft size={16} />
-        {tr("ui.library")}{" "}
-      </button>
-      <h2>{filename(doc.path)}</h2>
-      {(err || doc.error) && (
-        <p role="alert">
-          {message(err || doc.error)}{" "}
-          <button onClick={retry}>
-            <RefreshCw size={14} />
-            {tr("ui.retry")}{" "}
-          </button>
-        </p>
-      )}
-      <div className="actions">
-        <button disabled={n === 0} onClick={() => N(n - 1)}>
-          {tr("ui.previous")}{" "}
-        </button>
-        <span>{anchorLabel(pages[n]?.anchor ?? "")}</span>
-        <button disabled={n + 1 >= pages.length} onClick={() => N(n + 1)}>
-          {tr("ui.next")}{" "}
-        </button>
-      </div>
-      {img && <img className="preview" alt={tr("ui.originalPage")} src={img} />}
-      <p>
-        {pages[n]?.confidence != null && pages[n].confidence! < 75
-          ? tr("ui.reviewOcrText")
-          : ""}
-      </p>
-      <pre>{pages[n]?.body}</pre>
-    </>
   );
 }
 void initializeAppearance().then(() =>

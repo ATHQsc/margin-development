@@ -108,8 +108,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             if !p.try_exists()? {
                 fs::create_dir(&p)?;
             }
-            use std::os::windows::fs::MetadataExt;
-            if fs::symlink_metadata(&p)?.file_attributes() & 0x400 != 0 || !p.is_dir() {
+            if crate::platform::reparse(&fs::symlink_metadata(&p)?) || !p.is_dir() {
                 return Err("error.invalidFolder".into());
             }
             scoped(&base.path, &p)?;
@@ -159,7 +158,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
         }
         "bytes" => return Ok(json!(bytes(c, d)?)),
         "hash" => {
-            let hash = digest(&bytes(c, d)?);
+            let hash = content_hash(c, d)?;
             let known = exists(c, "SELECT 1 FROM pages WHERE hash=?", [&hash])?;
             if known {
                 c.execute(
@@ -171,7 +170,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
         }
         "index" => {
             let h = field(&v, "hash")?;
-            if digest(&bytes(c, d)?) != h {
+            if content_hash(c, d)? != h {
                 return Err("error.changed".into());
             }
             let tx = c.transaction()?;
@@ -210,38 +209,12 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             return rows(c,"SELECT json_object('anchor',anchor,'body',body,'confidence',confidence) FROM pages WHERE hash=(SELECT hash FROM docs WHERE id=? AND state='ready') ORDER BY rowid",[d]);
         }
         "search" => {
-            let project = space(c, s)?;
-            let query = field(&v, "query")?
-                .split_whitespace()
-                .take(16)
-                .map(|w| format!("\"{}\"*", w.replace('"', "\"\"")))
-                .collect::<Vec<_>>()
-                .join(" AND ");
-            if query.is_empty() {
-                return Ok(json!([]));
-            }
-            let folder = Path::new(v["folder"].as_str().unwrap_or(""));
-            if !folder
-                .components()
-                .all(|part| matches!(part, std::path::Component::Normal(_)))
-            {
-                return Err("error.folder".into());
-            }
-            let prefix = if folder.as_os_str().is_empty() {
-                String::new()
-            } else {
-                format!("{}\\", project.join(folder).display())
-            };
-            // Choose one document per content hash inside the requested subtree.
-            // A literal prefix also handles folder names containing SQL wildcards.
-            return rows(c, "WITH candidates AS (
-                    SELECT hash, min(id) AS doc FROM docs
-                    WHERE space=?1 AND state='ready' AND (?3='' OR instr(path,?3)=1)
-                    GROUP BY hash
-                )
-                SELECT json_object('doc',c.doc,'anchor',pages.anchor,'text',snippet(pages,2,'','','…',24))
-                FROM pages JOIN candidates c ON c.hash=pages.hash
-                WHERE pages MATCH ?2 ORDER BY rank LIMIT 50", params![s,query,prefix]);
+            return crate::search::search(
+                c,
+                s,
+                field(&v, "query")?,
+                v["folder"].as_str().unwrap_or(""),
+            )
         }
         "rename" => {
             let p = space(c, s)?;
@@ -258,7 +231,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
         }
         "explore" => {
             let p = space(c, s)?;
-            std::process::Command::new("explorer.exe").arg(p).spawn()?;
+            crate::platform::explore(&p)?;
         }
         "moveSpace" => {
             let from = space(c, s)?;

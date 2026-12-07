@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0-alpha.1 · Architecture & Performance
+
+- Scanned PDFs reuse one offline English/Romanian OCR engine across their pages. The engine is released after each document or interrupted job.
+- Background indexing yields between files and batches document-list refreshes. Editing project Context reuses the existing sorted document list.
+- Separated the reader, entry editor, navigation, library search and indexing loop. Scoped FTS5 search and Windows file validation have dedicated backend modules. Hash checks stream through validated handles.
+- Added reproducible desktop, OCR and mixed-library benchmarks through 5,000 documents. Existing schema 2 libraries open directly. See BENCHMARKS.md for timings and limitations.
+
 ## 0.1.7-rc.1
 
 - Context asks before discarding edited instructions or memory. A failed save keeps the draft available for retry.

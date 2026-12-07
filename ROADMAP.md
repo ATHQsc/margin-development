@@ -1,10 +1,16 @@
-# Release milestones
+# Margin 0.2.0 roadmap
 
-1. Workspace compatibility — verify fresh and migrated profiles, Explorer reconciliation and reference stability.
-2. Localization — verify both interfaces, folder-role independence, search, locale persistence and workspace export preferences.
-3. Desktop acceptance — run the native desktop suites, verify exported materials and inspect both languages.
-4. Distribution — audit staged source and history, build release mode, integrate into main and verify the tag and release on GitHub.
+The series follows `development/0.2.0`, starting at `v0.1.7-rc.1`. Each milestone needs its own approved scope. Prereleases carry individual tags. Stable promotion requires fresh Windows validation.
 
-5. Appearance — verify eight palettes, global persistence, both system preferences, dialog motion and document fidelity across the primary views.
-
-See PROGRESS.md for verification results.
+| Milestone | Depends on | Acceptance target |
+|---|---|---|
+| alpha.1 · Architecture & Performance | 0.1.7 RC reliability | Preserve source identities, both locales and nine themes. Measure baseline and alpha using the same fixtures, isolate OCR per document and verify the portable ZIP. |
+| alpha.2 · Library 2.0 | alpha.1 | Exercise metadata, tags, favorites and recents on existing and new synthetic libraries. Verify folder scope and references after moves. |
+| alpha.3 · Material Studio 2.0 | Library IDs and source anchors | Open legacy materials and revisions. Round-trip a representative academic document through the editor, PDF and DOCX fidelity tests. |
+| alpha.4 · Workspace 2.0 | Library and editor boundaries | Restore project, panel and draft state by stable ID across restart and missing-file recovery. |
+| alpha.5 · Knowledge Atlas | Stable workspace and citation models | Trace confirmed and inferred edges to their origin. Verify keyboard navigation and a low-GPU fallback on a representative graph. |
+| alpha.6 · AI Engine | Source retrieval and provenance | Validate an explicitly authorized provider with synthetic evidence, attributable answers and a fully functional disconnected mode. |
+| alpha.7 · Knowledge Intelligence | Atlas and AI retrieval | Evaluate inferred links and suggestions against a labeled dataset. Preserve manual decisions through recomputation. |
+| beta.1 · Integration & Polish | All approved alphas | Run end-to-end migration, accessibility, offline, cross-feature and performance regressions. |
+| rc.1 · Release Validation | Beta acceptance | Check the exact portable build and source builder on clean Windows x64, including download consent, restart and backup recovery. |
+| 0.2.0 · Stable Release | Validated RC | Verify signed-off source, published artifacts, hashes and Latest status. |

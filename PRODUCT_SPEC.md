@@ -8,4 +8,8 @@ English is the default for new profiles. Existing v1 profiles start in Romanian.
 
 Material editing, PDF/DOCX export, OCR, indexing, search, backups and curriculum import run locally. Documents can support curriculum coverage; mastery requires recorded assessment. Development and release policies are maintained in AGENTS.md.
 
-Appearance is global. Users choose among eight themes, restrained accents and three motion modes, or follow system appearance. The default is Matte Black with Refined motion. System reduced motion takes precedence. Styling applies to the viewer around the original document.
+Appearance is global. Users choose among nine themes, restrained accents and three motion modes, or follow system appearance. The default is Matte Black with Refined motion. System reduced motion takes precedence. Styling applies to the viewer around the original document.
+
+## 0.2.0 foundation
+
+Margin is evolving into a local-first knowledge workspace. Alpha.1 covers internal separation, bounded bilingual offline OCR, document processing, scoped FTS5 search, synthetic performance tests and a reproducible Windows x64 portable build. Existing workspace, document, entry and citation identities must survive the transition. Preserve Context draft protection, asynchronous ordering, daily backup recovery and keyboard command navigation from 0.1.7-rc.1. External AI access remains disconnected. Subsequent product increments are defined in ROADMAP.md.

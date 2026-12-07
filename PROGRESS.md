@@ -1,4 +1,16 @@
-# v0.1.7-rc.1 verification
+# 0.2.0-alpha.1
+
+The alpha starts from v0.1.7-rc.1 on development/0.2.0. Schema 2, the application identifier, appearance preferences and source-anchor formats are preserved. No new runtime or dependency was added. FTS5 search, file handling, editor rendering, scoped OCR and background work now have independent boundaries described in ARCHITECTURE.md.
+
+The native regression suites covered first run, cancellation, six folders, both languages, all nine themes, reduced motion, command keyboard behavior, draft protection across restart, missing-root recovery, backup, offline OCR and PDF/DOCX round trips. Twelve frontend tests and fourteen regular Rust tests passed. The two ignored Rust entry points were run separately for fixture setup and 100/1,000/5,000-document stress testing. The npm audit found zero known vulnerabilities. Rust dependency versions are identical to the candidate lockfile.
+
+One intermediate OCR implementation worked in Edge and failed in native WebView2. The delivered design uses a directly owned Tesseract worker. Native testing verified the PNG reached ready status alongside all 32 text documents. The Edge benchmark checked exact bilingual text, damaged-image recovery and worker termination counts. BENCHMARKS.md contains measurements and reproduction commands.
+
+The Windows builder completed its check-only and full cached-build paths. The six-file portable ZIP was verified against its build output, including both notices and the executable checksum. A controlled editor regression test verified that a delayed save cannot assign the earlier material ID to a newly opened draft.
+
+Future sessions should start with the tagged source and ROADMAP.md. Large list mounting, startup variance and clean Windows validation remain open. The clean-machine executable and source-builder test remains a stable-release gate. Alpha.2 requires its own approved scope.
+
+## v0.1.7-rc.1 verification
 
 The candidate passed 14 Rust tests and seven frontend tests on the Windows development PC. A separate Rust fixture creates isolated databases for native desktop checks. Search testing placed duplicate documents and more than 50 matches outside the selected folder. Backup testing covered local midnight and concurrent wakeups.
 

@@ -3,6 +3,127 @@ use rusqlite::Connection;
 use serde_json::json;
 use std::fs;
 struct Fixture(std::path::PathBuf);
+#[test]
+#[ignore = "Runs three synthetic disk libraries; use node scripts/backend-benchmark.mjs"]
+fn library_stress() -> Result<()> {
+    use std::time::Instant;
+    let templates = std::path::PathBuf::from(std::env::var("MARGIN_STRESS_TEMPLATES")?);
+    for size in [100, 1000, 5000] {
+        let tmp = Fixture(std::env::temp_dir().join(id()));
+        fs::create_dir(&tmp.0)?;
+        let database = tmp.0.join("stress.sqlite");
+        let mut c = open(&database)?;
+        migrate(&mut c)?;
+        create_workspace(&mut c, &tmp.0, "Study")?;
+        let project = dispatch(&mut c, "create", json!({"name":"Biology","kind":"proiect"}))?;
+        let dir = space(&c, project.as_str().unwrap())?.join("Library");
+        for i in 0..size {
+            let ext = [
+                "txt", "md", "txt", "md", "txt", "md", "pdf", "docx", "png", "pdf",
+            ][i % 10];
+            let path = dir.join(format!("unit-{i}.{ext}"));
+            match ext {
+                "md" | "txt" => fs::write(
+                    path,
+                    format!("Țările din Europa. Academic evidence on coastal ecosystems, unit{i}."),
+                )?,
+                _ => {
+                    fs::copy(
+                        templates.join(if i % 10 == 9 {
+                            "scan.pdf".into()
+                        } else {
+                            format!("sample.{ext}")
+                        }),
+                        path,
+                    )?;
+                }
+            }
+        }
+        let start = Instant::now();
+        scan(&mut c)?;
+        let discovery = start.elapsed().as_millis();
+        let start = Instant::now();
+        let mut reopen = 0;
+        let mut unique = 0;
+        for i in 0..size {
+            if i == size / 2 {
+                drop(c);
+                let t = Instant::now();
+                c = open(&database)?;
+                migrate(&mut c)?;
+                assert_eq!(state(&c)?["spaces"][0]["id"], project);
+                let pending: usize =
+                    c.query_row("SELECT count(*) FROM docs WHERE state='pending'", [], |r| {
+                        r.get(0)
+                    })?;
+                assert_eq!(pending, size - i);
+                reopen = t.elapsed().as_micros();
+            }
+            let next = dispatch(&mut c, "next", json!({}))?;
+            let doc = next["id"].as_str().ok_or("missing queue item")?;
+            let check = dispatch(&mut c, "hash", json!({"doc":doc}))?;
+            if check["known"] == true {
+                continue;
+            }
+            let data = bytes(&c, doc)?;
+            let path = next["path"].as_str().unwrap();
+            let body = if path.ends_with(".txt") || path.ends_with(".md") {
+                std::str::from_utf8(&data)?
+            } else {
+                "Academic evidence about photosynthesis and coastal ecosystems."
+            };
+            dispatch(
+                &mut c,
+                "index",
+                json!({"doc":doc,"hash":check["hash"],"pages":[{"anchor":"1","body":body}]}),
+            )?;
+            unique += 1;
+        }
+        let indexing = start.elapsed().as_millis();
+        assert_eq!(unique, size * 6 / 10 + 4);
+        assert!(dispatch(&mut c, "next", json!({}))?.is_null());
+        let t = Instant::now();
+        scan(&mut c)?;
+        let rescan = t.elapsed().as_millis();
+        assert!(dispatch(&mut c, "next", json!({}))?.is_null());
+        let t = Instant::now();
+        assert_eq!(
+            dispatch(&mut c, "list", json!({"space":project}))?["docs"]
+                .as_array()
+                .unwrap()
+                .len(),
+            size
+        );
+        let list = t.elapsed().as_micros();
+        let mut search = vec![];
+        for i in 0..30 {
+            let t = Instant::now();
+            let query = format!("tarile unit{}", (i * 10) % size);
+            assert!(
+                !dispatch(&mut c, "search", json!({"space":project,"query":query}))?
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            );
+            search.push(t.elapsed().as_micros());
+        }
+        search.sort_unstable();
+        assert_eq!(
+            c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))?,
+            "ok"
+        );
+        let memory = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-Command",
+                &format!("(Get-Process -Id {}).PeakWorkingSet64", std::process::id()),
+            ])
+            .output()?;
+        let peak = String::from_utf8(memory.stdout)?.trim().parse::<u64>()?;
+        println!("size={size} scan_ms={discovery} index_ms={indexing} reopen_us={reopen} rescan_ms={rescan} list_us={list} search_p95_us={} process_lifetime_peak_mib={:.1}", search[28],peak as f64/1048576.);
+    }
+    Ok(())
+}
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);

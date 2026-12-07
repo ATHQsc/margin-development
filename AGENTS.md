@@ -1,5 +1,7 @@
 # Margin development
 
+Use the repository and its documents as the product record. Keep the 0.2.0 series on `development/0.2.0`. Base it on the most recent validated candidate fixes. Keep main on the validated stable release. Publish each completed alpha from the development branch with its own immutable tag and GitHub prerelease, with Latest disabled. Preserve the clean-Windows gate before stable promotion. Limit implementation to the approved milestone in ROADMAP.md. Record baseline and post-change performance using synthetic libraries and retain only harnesses and aggregate results in Git.
+
 Ship builder.bat and its PowerShell helper in every future source release. Keep the README heading “How to install Margin on Windows” and its instructions current. Check prerequisites, identify each required download, obtain consent before fetching it, and build the portable Windows executable automatically. Verify the check-only and build paths when release prerequisites change.
 
 Margin is a local-first Windows academic workspace. Use English by default on new profiles and keep Romanian complete. Workspaces and curricula belong to the user. Preserve original files, workspace IDs, historical entry kinds and source anchors. Treat documents as untrusted input. Keep AI disconnected unless the owner explicitly authorizes a connection.

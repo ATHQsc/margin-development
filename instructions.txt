@@ -1,17 +1,19 @@
-MARGIN 0.1.7-rc.1 — Windows development
+MARGIN 0.2.0-alpha.1 — Windows development
 
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
 In PowerShell, clone the repository or extract its tagged source archive:
   git clone https://github.com/ATHQsc/margin-development.git
   cd margin-development
-  git switch --detach v0.1.7-rc.1
+  git switch --detach v0.2.0-alpha.1
 
 Run the following commands in the directory containing package.json:
   npm ci
   npm run tauri dev
 
 Leave the terminal open while using the app. Press Ctrl+C to stop. Choose New workspace, enter its name, then select the parent folder where Margin should create it. Choose New project to add a project. To reuse an earlier library, choose Open existing workspace and select its root folder. The debug application uses a separate MarginDevelopment.Dev database under LocalAppData. It reads and indexes whichever library you explicitly select.
+
+To build with the Windows helper, run builder.bat -CheckOnly, then builder.bat. The builder asks before downloading missing tools or packages. On completion open Windows\Margin.exe. Keep the extracted portable folder together.
 
 Tests:
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check-builder.ps1
@@ -40,7 +42,7 @@ Production compilation from source:
 
 Portable package:
   node scripts/portable.mjs
-  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.7-rc.1-windows-x64.zip.
+  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.2.0-alpha.1-windows-x64.zip.
   Keep the Windows folder together. Double-click Margin.exe on 64-bit Windows with the Microsoft Edge WebView2 Runtime. No installer is launched. The script maps developer paths in the Rust build and checks the resulting files for local machine paths.
 
 Fresh Windows acceptance for v0.1.7-rc.1 (pending):
@@ -50,8 +52,8 @@ Fresh Windows acceptance for v0.1.7-rc.1 (pending):
   4. On a fresh snapshot, extract the candidate source. Run builder.bat -CheckOnly and record the missing prerequisites. Start builder.bat, decline its first proposed download and verify that it exits without installing that dependency.
   5. Rerun builder.bat, approve the named downloads and follow any Windows elevation or restart prompts. Launch the newly built Windows\Margin.exe and repeat step 3. Record the results of both paths and any failures before promoting this candidate.
 
-Update a clean checkout:
-  git switch main
+Update a clean development checkout:
+  git switch development/0.2.0
   git pull --ff-only
   npm ci
 

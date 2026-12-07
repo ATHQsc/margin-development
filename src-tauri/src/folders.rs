@@ -3,7 +3,6 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{
     fs,
-    os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 fn nested(c: &Connection, path: &Path) -> Result<bool> {
@@ -16,7 +15,7 @@ fn walk(c: &Connection, root: &Path, dir: &Path, out: &mut Vec<Value>) -> Result
     for f in fs::read_dir(dir)? {
         let p = f?.path();
         let m = fs::symlink_metadata(&p)?;
-        if m.is_dir() && m.file_attributes() & 0x400 == 0 && !nested(c, &p)? {
+        if m.is_dir() && !crate::platform::reparse(&m) && !nested(c, &p)? {
             let rel = p.strip_prefix(root)?.to_string_lossy();
             out.push(json!({"path":rel,"id":format!("{:?}",file_id::get_file_id(&p)?)}));
             walk(c, root, &p, out)?;

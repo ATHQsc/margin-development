@@ -3,7 +3,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
-    os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -52,7 +51,7 @@ fn safe_dir(root: &Path, path: &Path) -> Result<()> {
         fs::create_dir(path)?;
     }
     let meta = fs::symlink_metadata(path)?;
-    if !meta.is_dir() || meta.file_attributes() & 0x400 != 0 {
+    if !meta.is_dir() || crate::platform::reparse(&meta) {
         return Err("error.invalidFolder".into());
     }
     scoped(root, path)?;
@@ -233,7 +232,7 @@ pub fn starters(c: &Connection, dir: &Path, workspace: &str) -> Result<()> {
         let mut p = dir.join(label);
         let mut suffix = 2;
         while let Ok(meta) = fs::symlink_metadata(&p) {
-            if meta.is_dir() && meta.file_attributes() & 0x400 == 0 {
+            if meta.is_dir() && !crate::platform::reparse(&meta) {
                 break;
             }
             p = dir.join(format!("{label} ({suffix})"));
@@ -313,7 +312,7 @@ pub fn scan(c: &mut Connection) -> Result<()> {
     for item in fs::read_dir(&base.path)? {
         let p = item?.path();
         let m = fs::symlink_metadata(&p)?;
-        if !m.is_dir() || m.file_attributes() & 0x400 != 0 {
+        if !m.is_dir() || crate::platform::reparse(&m) {
             continue;
         }
         let s = register(&tx, &base, &p)?;
@@ -334,7 +333,7 @@ fn scan_dir(c: &Connection, base: &WorkspaceRoot, dir: &Path, s: &str, token: &s
     for item in fs::read_dir(dir)? {
         let path = item?.path();
         let m = fs::symlink_metadata(&path)?;
-        if m.file_attributes() & 0x400 != 0 {
+        if crate::platform::reparse(&m) {
             continue;
         }
         if m.is_dir() {
@@ -368,7 +367,7 @@ fn scan_dir(c: &Connection, base: &WorkspaceRoot, dir: &Path, s: &str, token: &s
         ) {
             continue;
         }
-        let stamp = format!("{}-{}", m.len(), m.last_write_time());
+        let stamp = crate::platform::stamp(&m);
         let identity = fid(&path)?;
         // An Explorer move across workspaces retains the same physical file identity.
         let prior:Option<(String,String)>=c.query_row("SELECT id,path FROM docs WHERE fid=? AND space<>? AND space IN(SELECT id FROM spaces WHERE root=(SELECT root FROM spaces WHERE id=?)) LIMIT 1",params![identity,s,s],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
@@ -395,48 +394,30 @@ pub fn doc(c: &Connection, doc: &str) -> Result<(String, PathBuf)> {
     )?;
     Ok((s.clone(), scoped(&space(c, &s)?, Path::new(&p))?))
 }
-pub fn bytes(c: &Connection, doc_id: &str) -> Result<Vec<u8>> {
-    let (workspace_id, p) = doc(c, doc_id)?;
-    use std::os::windows::fs::OpenOptionsExt;
-    // FILE_SHARE_READ delays ingestion while another process still has write access.
-    let f = fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(p)
-        .map_err(|e| {
-            if e.raw_os_error() == Some(32) {
-                std::io::Error::other("error.copying")
-            } else {
-                e
-            }
-        })?;
-    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
-    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
-    let mut buffer = vec![0u16; 32768];
-    // Validate the opened handle before reading so a renamed parent cannot redirect the read.
-    let count = unsafe {
-        GetFinalPathNameByHandleW(
-            f.as_raw_handle(),
-            buffer.as_mut_ptr(),
-            buffer.len() as u32,
-            0,
-        )
-    } as usize;
-    if count == 0 || count >= buffer.len() {
-        return Err("error.verify".into());
-    }
-    let actual = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..count]));
-    if !actual.starts_with(space(c, &workspace_id)?) {
-        return Err("error.outside".into());
-    }
+const DOCUMENT_LIMIT: u64 = 64 * 1024 * 1024;
+fn read_document(c: &Connection, doc_id: &str, writer: &mut impl std::io::Write) -> Result<()> {
     use std::io::Read;
-    let mut data = Vec::new();
-    f.take(64 * 1024 * 1024 + 1).read_to_end(&mut data)?;
-    if data.len() > 64 * 1024 * 1024 {
+    let (project, path) = doc(c, doc_id)?;
+    let file = crate::platform::open_document(&space(c, &project)?, &path)?;
+    if file.metadata()?.len() > DOCUMENT_LIMIT {
         return Err("error.size".into());
     }
-    Ok(data)
+    if std::io::copy(&mut file.take(DOCUMENT_LIMIT + 1), writer)? > DOCUMENT_LIMIT {
+        return Err("error.size".into());
+    }
+    Ok(())
 }
+pub fn bytes(c: &Connection, doc_id: &str) -> Result<Vec<u8>> {
+    let mut buffer = Vec::new();
+    read_document(c, doc_id, &mut buffer)?;
+    Ok(buffer)
+}
+pub fn content_hash(c: &Connection, doc_id: &str) -> Result<String> {
+    let mut hasher = Sha256::new();
+    read_document(c, doc_id, &mut hasher)?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+#[cfg(test)]
 pub fn digest(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
 }
