@@ -3,12 +3,12 @@ dist/
 target/
 .npm-cache/
 .cargo-cache/
-src-tauri/gen/
+Development/src-tauri/gen/
 *.log
 artifacts/
 
-public/runtime/
-src-tauri/notices/
+Development/public/runtime/
+Development/src-tauri/notices/
 
 Windows/
 
@@ -19,7 +19,8 @@ Windows/
 .dev-profile/
 
 .obsidian/
-/Releases/
+/Development/Releases/
+/Development/Margin-Icon-Concepts-*/
 /Private/
 /.vscode/
 /.vs/

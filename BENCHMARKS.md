@@ -58,7 +58,7 @@ The RC executable was 21,841,408 bytes and its portable ZIP was 14,333,030 bytes
 
 ## Reproduce
 
-Run these from the source directory with locked dependencies and the Windows prerequisites in instructions.txt. Use a separate checkout with the RC tag and the same benchmark harnesses for the earlier native/UI/backend runs. For the backend baseline, copy the ignored library_stress test into the RC test module. The extraction harness can load the exact baseline extractor from the local Git tag. Reports, images and generated datasets stay outside Git.
+Run these from the Development directory with locked dependencies and the Windows prerequisites in instructions.txt. Use a separate checkout with the RC tag and the same benchmark harnesses for the earlier native/UI/backend runs. For the backend baseline, copy the ignored library_stress test into the RC test module. The extraction harness can load the exact baseline extractor from the local Git tag. Reports, images and generated datasets stay outside Git.
 
 ```powershell
 node scripts/assets.mjs
