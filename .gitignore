@@ -19,7 +19,10 @@ Windows/
 .dev-profile/
 
 .obsidian/
-/Development/Releases/
+/Development/Releases/*
+!/Development/Releases/v0.2.0-alpha.1/
+/Development/Releases/v0.2.0-alpha.1/*
+
 /Development/Margin-Icon-Concepts-*/
 /Private/
 /.vscode/
@@ -31,3 +34,21 @@ Windows/
 /screenshots/
 /datasets/
 /personal/
+
+!/Development/Releases/v0.2.0-alpha.1/assets
+!/Development/Releases/v0.2.0-alpha.1/public
+!/Development/Releases/v0.2.0-alpha.1/src
+!/Development/Releases/v0.2.0-alpha.1/src-tauri
+!/Development/Releases/v0.2.0-alpha.1/scripts
+!/Development/Releases/v0.2.0-alpha.1/builder.bat
+!/Development/Releases/v0.2.0-alpha.1/index.html
+!/Development/Releases/v0.2.0-alpha.1/instructions.txt
+!/Development/Releases/v0.2.0-alpha.1/LICENSE
+!/Development/Releases/v0.2.0-alpha.1/package.json
+!/Development/Releases/v0.2.0-alpha.1/package-lock.json
+!/Development/Releases/v0.2.0-alpha.1/tsconfig.json
+!/Development/Releases/v0.2.0-alpha.1/vite.config.ts
+/Development/Releases/v0.2.0-alpha.1/public/runtime/
+/Development/Releases/v0.2.0-alpha.1/src-tauri/target/
+/Development/Releases/v0.2.0-alpha.1/src-tauri/notices/
+/Development/Releases/v0.2.0-alpha.1/src-tauri/gen/

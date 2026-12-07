@@ -15,3 +15,5 @@ For each release, verify metadata, migrations, desktop behavior in both language
 ## Unified workspace
 
 Open this repository root in Codex or Obsidian. Obsidian is optional. Maintain one authoritative release history in [CHANGELOG.md](CHANGELOG.md), newest first, with dates, fixes, limitations and published release links. Derive GitHub release descriptions from its version sections. Keep historical and future local deliveries in ignored Development/Releases/<version>/ and private planning in Private/. Keep tracked project notes connected with relative Markdown links. Follow [product scope](PRODUCT_SPEC.md) and [roadmap](ROADMAP.md). Do not begin a milestone without approval.
+
+Keep each version self-contained in Development/Releases/<version>/ with its own builder.bat, source, manifests, build instructions and Windows output. Begin a new version by preparing its own folder. Never put a shared builder or source tree directly in Development/.

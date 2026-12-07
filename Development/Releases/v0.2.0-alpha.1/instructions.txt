@@ -3,9 +3,9 @@ MARGIN 0.2.0-alpha.1 — Windows development
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
 In PowerShell, clone the repository or extract its tagged source archive:
-  git clone --branch development/0.2.0 https://github.com/ATHQsc/margin-development.git
+  git clone https://github.com/ATHQsc/margin-development.git
   cd margin-development
-  cd Development
+  git switch --detach v0.2.0-alpha.1
 
 Run the following commands in the directory containing package.json:
   npm ci
