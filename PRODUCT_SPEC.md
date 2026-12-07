@@ -13,3 +13,5 @@ Appearance is global. Users choose among nine themes, restrained accents and thr
 ## 0.2.0 foundation
 
 Margin is evolving into a local-first knowledge workspace. Alpha.1 covers internal separation, bounded bilingual offline OCR, document processing, scoped FTS5 search, synthetic performance tests and a reproducible Windows x64 portable build. Existing workspace, document, entry and citation identities must survive the transition. Preserve Context draft protection, asynchronous ordering, daily backup recovery and keyboard command navigation from 0.1.7-rc.1. External AI access remains disconnected. Subsequent product increments are defined in ROADMAP.md.
+
+Optional external AI integration belongs to the Margin MCP Bridge milestone. Margin will not provide a built-in chatbot. See [architecture](ARCHITECTURE.md) and [interaction standards](DESIGN_SYSTEM.md).

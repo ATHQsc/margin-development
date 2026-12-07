@@ -1,0 +1,10 @@
+filters:
+  and:
+    - 'file.folder == "/"'
+    - 'file.ext == "md"'
+views:
+  - type: table
+    name: Project documents
+    order:
+      - file.name
+      - file.mtime

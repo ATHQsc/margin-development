@@ -17,3 +17,16 @@ Windows/
 *.sqlite*
 *.db
 .dev-profile/
+
+.obsidian/
+/Releases/
+/Private/
+/.vscode/
+/.vs/
+/.codex/
+*.tmp
+*.pem
+*.key
+/screenshots/
+/datasets/
+/personal/
