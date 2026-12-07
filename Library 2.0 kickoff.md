@@ -1,6 +1,9 @@
 ---
 title: Library 2.0 kickoff
 tags: [margin]
+kind: work
+milestone: alpha.2
+stage: planning
 ---
 
 # Library 2.0 kickoff
@@ -16,6 +19,6 @@ tags: [margin]
 
 ## Starting evidence
 
-The alpha.1 benchmark already provides 100-, 1,000- and 5,000-document fixtures. Reuse those sizes and the same interaction measurements. Add migration fixtures only if the approved design changes storage. [Benchmarks and commands](https://github.com/ATHQsc/margin-development/blob/development/0.2.0/BENCHMARKS.md) · [Product requirements](https://github.com/ATHQsc/margin-development/blob/development/0.2.0/PRODUCT_SPEC.md)
+The alpha.1 benchmark already provides 100-, 1,000- and 5,000-document fixtures. Reuse those sizes and the same interaction measurements. Add migration fixtures only if the approved design changes storage. [Benchmarks and commands](BENCHMARKS.md) · [Product requirements](PRODUCT_SPEC.md)
 
 When scope is approved, link the repository revision here so the implementation starts from an identifiable decision.

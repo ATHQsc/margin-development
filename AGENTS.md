@@ -17,3 +17,7 @@ For each release, verify metadata, migrations, desktop behavior in both language
 Open this repository root in Codex or Obsidian. Obsidian is optional. Maintain one authoritative release history in [CHANGELOG.md](CHANGELOG.md), newest first, with dates, fixes, limitations and published release links. Derive GitHub release descriptions from its version sections. Keep historical and future local deliveries in ignored Development/Releases/<version>/ and private planning in Private/. Keep tracked project notes connected with relative Markdown links. Follow [product scope](PRODUCT_SPEC.md) and [roadmap](ROADMAP.md). Do not begin a milestone without approval.
 
 Keep each version self-contained in Development/Releases/<version>/ with its own builder.bat, source, manifests, build instructions and Windows output. Begin a new version by preparing its own folder. Never put a shared builder or source tree directly in Development/.
+
+## Session workflow
+
+Start with the handoff in [PROGRESS.md](PROGRESS.md) and its linked work note. Read the relevant acceptance checks before editing. A planning note or a checkbox alone does not authorize implementation. During work, keep decisions, benchmark evidence and release history in their owning documents. At a meaningful stopping point update the handoff with the next action, evidence and blocker. Close the planning note only after recording its outcome. Keep private captures and local Obsidian preferences out of commits.

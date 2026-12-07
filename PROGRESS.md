@@ -1,4 +1,14 @@
-# 0.2.0-alpha.1
+# Development progress
+
+## Session handoff
+
+**Pick up here:** [Library 2.0 kickoff](Library%202.0%20kickoff.md). Start with what should happen when two projects contain the same PDF and the student favorites one copy.
+
+**Evidence:** The [alpha.1 measurements](BENCHMARKS.md) include a 5,000-document fixture for comparing Library interactions.
+
+**Waiting on:** approval of the alpha.2 scope. Update this block at the end of a session with the next concrete action, evidence and any dependency.
+
+## 0.2.0-alpha.1
 
 The alpha starts from v0.1.7-rc.1 on development/0.2.0. Schema 2, the application identifier, appearance preferences and source-anchor formats are preserved. No new runtime or dependency was added. FTS5 search, file handling, editor rendering, scoped OCR and background work now have independent boundaries described in ARCHITECTURE.md.
 

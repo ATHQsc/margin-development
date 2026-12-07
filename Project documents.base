@@ -1,10 +1,38 @@
 filters:
   and:
-    - 'file.folder == "/"'
     - 'file.ext == "md"'
+    - 'file.path == file.basename + ".md"'
+properties:
+  note.milestone:
+    displayName: "Milestone"
+  note.stage:
+    displayName: "Stage"
+  file.mtime:
+    displayName: "Last edited"
 views:
   - type: table
-    name: Project documents
+    name: "Work in progress"
+    filters:
+      and:
+        - 'kind == "work"'
+        - 'stage != "closed"'
+    order:
+      - file.name
+      - milestone
+      - stage
+  - type: table
+    name: "Recently edited"
+    limit: 6
+    sort:
+      - property: file.mtime
+        direction: DESC
     order:
       - file.name
       - file.mtime
+  - type: table
+    name: "All project notes"
+    sort:
+      - property: file.name
+        direction: ASC
+    order:
+      - file.name
