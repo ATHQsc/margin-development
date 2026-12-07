@@ -132,16 +132,7 @@ fn main() {
             let path = dir.join("library.sqlite");
             let mut db = library::open(&path).map_err(std::io::Error::other)?;
             library::migrate(&mut db).map_err(std::io::Error::other)?;
-            let backup_path = path.clone();
-            std::thread::spawn(move || {
-                if let Ok(c) = library::open(&backup_path) {
-                    if library::root(&c).is_ok() {
-                        if let Err(e) = backups::daily(&c) {
-                            eprintln!("Backup: {e}")
-                        }
-                    }
-                }
-            });
+            backups::start_daily(path.clone());
             app.manage(path);
             Ok(())
         })

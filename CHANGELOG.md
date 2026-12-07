@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7-rc.1
+
+- Context asks before discarding edited instructions or memory. A failed save keeps the draft available for retry.
+- Library searches inside the selected folder and its descendants. Switch to the entire project or back to the folder without retyping the query. A delayed refresh can no longer replace newer results.
+- Use the Up and Down arrow keys to select command palette results, Enter to activate them and Escape to return focus.
+- Daily database backups also run across midnight or after waking while Margin is open. Concurrent instances share the daily backup.
+
 ## 0.1.6
 
 - Added Vice City, a dark plum and teal theme with a sunset-pink accent, to both languages and Follow System.

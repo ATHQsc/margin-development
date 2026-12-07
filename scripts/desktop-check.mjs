@@ -188,7 +188,50 @@ async function check(p) {
       "PASS fresh defaults, bilingual workspaces, preference independence",
     );
   }
-  if (appearance) {
+  if (process.argv.includes("--reliability")) {
+    const button = (name) => p.getByRole("button", { name, exact: true });
+    await button("Context").click();
+    const memory = () =>
+      p.getByRole("textbox", { name: "Memorie persistentă", exact: true });
+    const instructions = () =>
+      p.getByRole("textbox", {
+        name: "Instrucțiuni pentru proiect",
+        exact: true,
+      });
+    await instructions().fill("Instrucțiuni de verificare");
+    await memory().fill("Ciornă locală");
+    await button("Biology").click();
+    await button("Continuă editarea").click();
+    assert.equal(await memory().inputValue(), "Ciornă locală");
+    await button("Salvează contextul").click();
+    await p
+      .getByRole("status")
+      .filter({ hasText: "Context salvat." })
+      .waitFor();
+    await memory().fill("Nu salva această modificare");
+    await button("Biology").click();
+    await button("Renunță la modificări").click();
+    await p.getByRole("heading", { name: "Biology", exact: true }).waitFor();
+    await button("Context").click();
+    assert.equal(await memory().inputValue(), "");
+    await button("Română").click();
+    await button("Context").click();
+    assert.equal(await memory().inputValue(), "Ciornă locală");
+    proc.kill();
+    await new Promise((resolve) => proc.once("exit", resolve));
+    proc = launch();
+    p = await attach();
+    await button("Română").click();
+    await button("Context").click();
+    assert.equal(await memory().inputValue(), "Ciornă locală");
+    assert.equal(
+      await instructions().inputValue(),
+      "Instrucțiuni de verificare",
+    );
+    console.log(
+      "PASS keep, save and discard Context drafts across projects and native process restart",
+    );
+  } else if (appearance) {
     const { checkAppearance } = await import("./appearance-check.mjs");
     await checkAppearance(p, artifacts, profile);
     proc.kill();

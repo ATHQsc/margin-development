@@ -141,7 +141,15 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             )? {
                 return Err("error.workspace".into());
             }
-            let docs=rows(c,"SELECT json_object('id',id,'path',path,'state',state,'error',error,'hash',hash) FROM docs WHERE space=? AND state<>'missing' ORDER BY path COLLATE NOCASE",[s])?;
+            let docs = rows(
+                c,
+                "SELECT json_object('id',d.id,'path',d.path,
+                  'relativePath',substr(d.path,length(w.path)+2),'state',d.state,
+                  'error',d.error,'hash',d.hash)
+                FROM docs d JOIN spaces w ON w.id=d.space
+                WHERE d.space=? AND d.state<>'missing' ORDER BY d.path COLLATE NOCASE",
+                [s],
+            )?;
             let entries=rows(c,"SELECT json_object('id',id,'kind',kind,'title',title,'body',body,'updated',updated) FROM entries WHERE space=? ORDER BY updated DESC,id",[s])?;
             return Ok(json!({"docs":docs,"entries":entries}));
         }
@@ -202,7 +210,7 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             return rows(c,"SELECT json_object('anchor',anchor,'body',body,'confidence',confidence) FROM pages WHERE hash=(SELECT hash FROM docs WHERE id=? AND state='ready') ORDER BY rowid",[d]);
         }
         "search" => {
-            space(c, s)?;
+            let project = space(c, s)?;
             let query = field(&v, "query")?
                 .split_whitespace()
                 .take(16)
@@ -212,7 +220,28 @@ pub fn dispatch(c: &mut Connection, op: &str, v: Value) -> Result<Value> {
             if query.is_empty() {
                 return Ok(json!([]));
             }
-            return rows(c,"SELECT json_object('doc',(SELECT id FROM docs WHERE space=?1 AND hash=pages.hash AND state='ready' LIMIT 1),'anchor',anchor,'text',snippet(pages,2,'','','…',24)) FROM pages WHERE pages MATCH ?2 AND hash IN(SELECT hash FROM docs WHERE space=?1 AND state='ready') ORDER BY rank LIMIT 50",params![s,query]);
+            let folder = Path::new(v["folder"].as_str().unwrap_or(""));
+            if !folder
+                .components()
+                .all(|part| matches!(part, std::path::Component::Normal(_)))
+            {
+                return Err("error.folder".into());
+            }
+            let prefix = if folder.as_os_str().is_empty() {
+                String::new()
+            } else {
+                format!("{}\\", project.join(folder).display())
+            };
+            // Choose one document per content hash inside the requested subtree.
+            // A literal prefix also handles folder names containing SQL wildcards.
+            return rows(c, "WITH candidates AS (
+                    SELECT hash, min(id) AS doc FROM docs
+                    WHERE space=?1 AND state='ready' AND (?3='' OR instr(path,?3)=1)
+                    GROUP BY hash
+                )
+                SELECT json_object('doc',c.doc,'anchor',pages.anchor,'text',snippet(pages,2,'','','…',24))
+                FROM pages JOIN candidates c ON c.hash=pages.hash
+                WHERE pages MATCH ?2 ORDER BY rank LIMIT 50", params![s,query,prefix]);
         }
         "rename" => {
             let p = space(c, s)?;

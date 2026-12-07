@@ -1,3 +1,4 @@
+import { CommandPalette } from "./CommandPalette";
 import { useTranslation } from "react-i18next";
 import {
   message,
@@ -119,7 +120,7 @@ function App() {
     [entries, E] = useState<Entry[]>([]),
     [tab, T] = useState(tabs[0]),
     [q, Q] = useState(""),
-    [hits, H] = useState<Hit[]>([]),
+    [searchResults, H] = useState<{ key: string; rows: Hit[] } | null>(null),
     [err, F] = useState(""),
     [msg, M] = useState(""),
     [dialog, G] = useState(""),
@@ -136,8 +137,36 @@ function App() {
   const space = snap.spaces.find((x) => x.id === chosen),
     live = useRef(chosen);
   live.current = chosen;
-  const [instructions, I] = useState(""),
-    [memory, Y] = useState("");
+  const [contextDraft, setContextDraft] = useState<{
+    project: string;
+    instructions: string;
+    memory: string;
+  } | null>(null);
+  const [contextSaving, setContextSaving] = useState(false);
+  const draft = contextDraft?.project === chosen ? contextDraft : null;
+  const instructions = draft?.instructions ?? space?.instructions ?? "";
+  const memory = draft?.memory ?? space?.memory ?? "";
+  const contextDirty =
+    !!draft &&
+    (instructions !== space?.instructions || memory !== space?.memory);
+  async function saveContext() {
+    if (!draft || contextSaving) return;
+    setContextSaving(true);
+    try {
+      await call("context", { space: chosen, instructions, memory });
+      ++refreshSequence.current;
+      S((old) => ({
+        ...old,
+        spaces: old.spaces.map((s) =>
+          s.id === chosen ? { ...s, instructions, memory } : s,
+        ),
+      }));
+      setContextDraft((current) => (current === draft ? null : current));
+      if (live.current === chosen) M(tr("ui.contextSaved"));
+    } finally {
+      setContextSaving(false);
+    }
+  }
   const [selectingFolder, setSelectingFolder] = useState(false);
   const pickerPending = useRef(false);
   const mainPanel = useRef<HTMLElement>(null);
@@ -202,6 +231,7 @@ function App() {
     const next = await call<Snapshot>("state");
     if (request !== refreshSequence.current) return;
     await setLocale(next.language ?? "en-US");
+    if (request !== refreshSequence.current) return;
     S(next);
     C((old) =>
       next.spaces.some((x) => x.id === old)
@@ -217,12 +247,14 @@ function App() {
     }
     await refresh();
   }
+  const contentsSequence = useRef(0);
   async function contents(id: string) {
-    if (!id) return;
+    if (!id || id !== live.current) return;
+    const request = ++contentsSequence.current;
     const data = await call<{ docs: Doc[]; entries: Entry[] }>("list", {
       space: id,
     });
-    if (live.current === id) {
+    if (request === contentsSequence.current && live.current === id) {
       D(data.docs);
       E(data.entries);
     }
@@ -259,16 +291,15 @@ function App() {
   useEffect(() => {
     D([]);
     E([]);
-    H([]);
+    H(null);
     P(null);
     A(null);
     Q("");
     void run(() => contents(chosen));
   }, [chosen]);
   useEffect(() => {
-    I(space?.instructions || "");
-    Y(space?.memory || "");
-  }, [space?.id, space?.instructions, space?.memory]);
+    setContextDraft(null);
+  }, [chosen]);
   useEffect(() => {
     if (!snap.root) return;
     let off = false;
@@ -311,26 +342,40 @@ function App() {
       clearTimeout(timer);
     };
   }, [snap.root]);
+  const [folder, setFolder] = useState("");
+  const [wholeProject, setWholeProject] = useState(false);
+  useEffect(() => {
+    setFolder("");
+    setWholeProject(false);
+  }, [chosen]);
+  const query = q.trim();
+  const searchFolder = wholeProject ? "" : folder;
+  const searchKey = JSON.stringify([chosen, searchFolder, query]);
+  const hits = searchResults?.key === searchKey ? searchResults.rows : [];
+  const searching = Boolean(query && searchResults?.key !== searchKey);
   useEffect(() => {
     let stale = false;
-    if (!q.trim() || !chosen) {
-      H([]);
+    if (!query || !chosen) {
+      H(null);
       return;
     }
     const timer = setTimeout(() => {
-      call<Hit[]>("search", { space: chosen, query: q })
+      call<Hit[]>("search", { space: chosen, folder: searchFolder, query })
         .then((r) => {
-          if (!stale) H(r);
+          if (!stale) H({ key: searchKey, rows: r });
         })
         .catch((e) => {
-          if (!stale) F(message(e));
+          if (!stale) {
+            H({ key: searchKey, rows: [] });
+            F(message(e));
+          }
         });
     }, 150);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [q, chosen, docs]);
+  }, [query, chosen, docs, searchFolder, searchKey]);
   function open(d: string, v = "") {
     if (!modal.current)
       returnFocus.current =
@@ -419,19 +464,15 @@ function App() {
   );
   const pendingNavigation = useRef<(() => void) | null>(null);
   function navigate(fn: () => void) {
-    if (draftDirty) {
+    if (draftDirty || contextDirty) {
       pendingNavigation.current = fn;
       open("Modificări nesalvate");
       return;
     }
     fn();
   }
-  const [folder, setFolder] = useState("");
-  useEffect(() => setFolder(""), [chosen]);
   const visibleDocs = folder
-    ? docs.filter((d) =>
-        d.path.includes("\\" + space?.name + "\\" + folder + "\\"),
-      )
+    ? docs.filter((d) => d.relativePath.startsWith(folder + "\\"))
     : docs;
   const shownDocs = [...visibleDocs].sort((a, b) =>
     a.path.localeCompare(b.path, locale(), { numeric: true }),
@@ -665,7 +706,10 @@ function App() {
                           ref={search}
                           value={q}
                           placeholder={tr("ui.searchDocuments")}
-                          onChange={(e) => Q(e.target.value)}
+                          onChange={(e) => {
+                            Q(e.target.value);
+                            if (!e.target.value.trim()) setWholeProject(false);
+                          }}
                         />
                       </label>
                       <button onClick={() => run(() => action("explore"))}>
@@ -675,14 +719,28 @@ function App() {
                     </div>
                     <div className="subhead">
                       <button onClick={() => open("Dosare")}>
-                        {q ? tr("ui.results") : folder || tr("ui.allFolders")} ▾
+                        {(query ? searchFolder : folder) || tr("ui.allFolders")}{" "}
+                        ▾
                       </button>
+                      {query && folder && (
+                        <button onClick={() => setWholeProject(!wholeProject)}>
+                          {wholeProject
+                            ? tr("ui.searchInFolder", { folder })
+                            : tr("ui.searchEntireProject")}
+                        </button>
+                      )}
                       <span>
-                        {q ? tr("ui.results") : tr("ui.documents")} ·{" "}
-                        {num(q ? hits.length : shownDocs.length)}
+                        {searching ? (
+                          tr("ui.searching")
+                        ) : (
+                          <>
+                            {query ? tr("ui.results") : tr("ui.documents")} ·{" "}
+                            {num(query ? hits.length : shownDocs.length)}
+                          </>
+                        )}
                       </span>
                     </div>
-                    {q
+                    {query
                       ? hits.map((h, i) => (
                           <button
                             className="row"
@@ -737,14 +795,17 @@ function App() {
                             </small>
                           </button>
                         ))}
-                    {((!q && !shownDocs.length) || (q && !hits.length)) && (
+                    {((!query && !shownDocs.length) ||
+                      (query && !searching && !hits.length)) && (
                       <div className="empty">
                         <LibraryBig />
                         <h2>
-                          {q ? tr("ui.noResults") : tr("ui.yourFolderIsReady")}
+                          {query
+                            ? tr("ui.noResults")
+                            : tr("ui.yourFolderIsReady")}
                         </h2>
                         <p>
-                          {q
+                          {query
                             ? tr("ui.tryAnotherWordOrCheckTheIndexing")
                             : tr("ui.addDocumentsInFileExplorerTheyWill")}
                         </p>
@@ -762,24 +823,32 @@ function App() {
                     {tr("ui.workspaceInstructions")}{" "}
                     <textarea
                       value={instructions}
-                      onChange={(e) => I(e.target.value)}
+                      onChange={(e) =>
+                        setContextDraft({
+                          project: chosen,
+                          instructions: e.target.value,
+                          memory,
+                        })
+                      }
                     />
                   </label>
                   <label>
                     {tr("ui.persistentMemory")}{" "}
                     <textarea
                       value={memory}
-                      onChange={(e) => Y(e.target.value)}
+                      onChange={(e) =>
+                        setContextDraft({
+                          project: chosen,
+                          instructions,
+                          memory: e.target.value,
+                        })
+                      }
                     />
                   </label>
                   <button
                     className="primary"
-                    onClick={() =>
-                      run(async () => {
-                        await action("context", { instructions, memory });
-                        M(tr("ui.contextSaved"));
-                      })
-                    }
+                    disabled={!contextDirty || contextSaving}
+                    onClick={() => run(saveContext)}
                   >
                     {tr("ui.saveContext")}{" "}
                   </button>
@@ -1063,7 +1132,13 @@ function App() {
           </div>
           {dialog === "Modificări nesalvate" ? (
             <>
-              <p>{tr("ui.discardChangesToTheOpenEntry")}</p>
+              <p>
+                {tr(
+                  contextDirty
+                    ? "ui.discardContext"
+                    : "ui.discardChangesToTheOpenEntry",
+                )}
+              </p>
               <div className="actions">
                 <button autoFocus onClick={() => G("")}>
                   {tr("ui.keepEditing")}{" "}
@@ -1071,6 +1146,7 @@ function App() {
                 <button
                   onClick={() => {
                     G("");
+                    setContextDraft(null);
                     pendingNavigation.current?.();
                     pendingNavigation.current = null;
                   }}
@@ -1080,93 +1156,49 @@ function App() {
               </div>
             </>
           ) : dialog === "Căutare și comenzi" ? (
-            <div className="menu">
-              <label>
-                {tr("ui.findACommandOrWorkspace")}{" "}
-                <input
-                  autoFocus
-                  value={value}
-                  onChange={(e) => V(e.target.value)}
-                />
-              </label>
-              {chosen && value.trim() && (
-                <button
-                  onClick={() => {
-                    navigate(() => {
-                      G("");
-                      O(false);
-                      T(tabs[0]);
-                      Q(value);
-                      P(null);
-                      A(null);
-                    });
-                  }}
-                >
-                  {tr("workspace.searchIn", {
-                    query: value,
-                    name: space?.name,
-                  })}
-                </button>
-              )}
-              {[
+            <CommandPalette
+              commands={[
                 ...tabs,
                 "Privire de ansamblu",
                 "Profil academic",
                 "Copii de siguranță",
-              ]
-                .filter((t) =>
-                  label(t)
-                    .toLocaleLowerCase(locale())
-                    .includes(value.toLocaleLowerCase(locale())),
-                )
-                .map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => {
-                      if (
-                        t === "Profil academic" ||
-                        t === "Copii de siguranță"
-                      ) {
-                        open(t);
-                        return;
-                      }
-                      navigate(() => {
-                        G("");
-                        O(t === "Privire de ansamblu");
-                        T(tabs.includes(t) ? t : tabs[0]);
-                        A(null);
-                        P(null);
-                      });
-                    }}
-                  >
-                    {label(t)}
-                  </button>
-                ))}
-              {snap.spaces
-                .filter(
-                  (s) =>
-                    !s.archived &&
-                    s.name
-                      .toLocaleLowerCase(locale())
-                      .includes(value.toLocaleLowerCase(locale())),
-                )
-                .map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => {
-                      navigate(() => {
-                        G("");
-                        O(false);
-                        C(s.id);
-                        A(null);
-                        T(tabs[0]);
-                      });
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-            </div>
+              ]}
+              projects={snap.spaces}
+              projectName={space?.name}
+              onSearch={(query) =>
+                navigate(() => {
+                  G("");
+                  O(false);
+                  T(tabs[0]);
+                  setWholeProject(true);
+                  Q(query);
+                  P(null);
+                  A(null);
+                })
+              }
+              onCommand={(t) => {
+                if (t === "Profil academic" || t === "Copii de siguranță") {
+                  open(t);
+                  return;
+                }
+                navigate(() => {
+                  G("");
+                  O(t === "Privire de ansamblu");
+                  T(tabs.includes(t) ? t : tabs[0]);
+                  A(null);
+                  P(null);
+                });
+              }}
+              onProject={(id) =>
+                navigate(() => {
+                  G("");
+                  O(false);
+                  C(id);
+                  A(null);
+                  T(tabs[0]);
+                })
+              }
+            />
           ) : dialog === "Setări" ? (
             <div>
               <div
@@ -1250,10 +1282,11 @@ function App() {
           ) : dialog === "Dosare" ? (
             <Folders
               space={chosen}
+              initialPath={query ? searchFolder : folder}
               onFilter={(p) => {
                 setFolder(p);
+                setWholeProject(false);
                 G("");
-                Q("");
               }}
             />
           ) : dialog === "Copii de siguranță" ? (

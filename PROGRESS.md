@@ -1,4 +1,12 @@
-# v0.1.6 verification
+# v0.1.7-rc.1 verification
+
+The candidate passed 14 Rust tests and seven frontend tests on the Windows development PC. A separate Rust fixture creates isolated databases for native desktop checks. Search testing placed duplicate documents and more than 50 matches outside the selected folder. Backup testing covered local midnight and concurrent wakeups.
+
+Native WebView2 checks passed for bilingual first run, picker cancellation and retry, command palette keyboard navigation, draft discard and save across restart, offline OCR, PDF/DOCX round trips, backup, missing-workspace recovery and all nine themes. Under indexing, the appearance test measured a 16.8 ms 95th-percentile frame interval on this machine. A controlled Edge test reversed two pending document reads, switched search scope and forced a Context save failure. The builder prerequisite and download-consent checks passed. The npm audit reported zero known vulnerabilities.
+
+Release gate: run the tagged Windows ZIP and source builder on a clean Windows x64 machine using the checklist in instructions.txt. Record the Windows build, WebView2 state and result before promoting the candidate. A clean Windows environment was unavailable here. The stable release is v0.1.6.
+
+## v0.1.6 verification
 
 Seven frontend tests and twelve Rust tests passed. Windows WebView2 checks covered all nine themes, localized controls, setup, original preview pixels, custom accents, Follow System, reduced motion and preference persistence after a process restart. The native picker, six project folders, offline OCR, search, backup and recovery, PDF/DOCX round trips and unsaved draft checks passed using synthetic workspaces.
 

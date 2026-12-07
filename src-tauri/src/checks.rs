@@ -100,6 +100,48 @@ fn invalid_folder_names_are_rejected() {
 }
 
 #[test]
+fn daily_backup_crosses_midnight_and_deduplicates_wakeups() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let path = base.0.join("library.sqlite");
+    let mut c = open(&path)?;
+    migrate(&mut c)?;
+    let midnight: u64 = c.query_row("SELECT unixepoch('2030-07-12 00:00:00','utc')", [], |r| {
+        r.get(0)
+    })?;
+    let mut completed = None;
+    crate::backups::daily_at(&c, midnight - 60, &mut completed)?;
+    assert!(completed.is_none());
+    create_workspace(&mut c, &base.0, "Test")?;
+    crate::backups::daily_at(&c, midnight - 59, &mut completed)?;
+    crate::backups::daily_at(&c, midnight - 1, &mut completed)?;
+    assert_eq!(crate::backups::list(&c)?.len(), 1);
+    c.execute_batch(
+        "CREATE TABLE overnight(note TEXT); INSERT INTO overnight VALUES ('second day')",
+    )?;
+    let wake = midnight + 60;
+    let barrier = &std::sync::Barrier::new(2);
+    let second_instance = open(&path)?;
+    std::thread::scope(|scope| -> Result<()> {
+        let second = scope.spawn(move || {
+            barrier.wait();
+            crate::backups::daily_at(&second_instance, wake, &mut None)
+        });
+        barrier.wait();
+        crate::backups::daily_at(&c, wake, &mut completed)?;
+        second.join().unwrap()
+    })?;
+    crate::backups::daily_at(&c, wake + 60, &mut None)?;
+    let copies = crate::backups::list(&c)?;
+    assert_eq!(copies.len(), 2);
+    let new_backup = Connection::open(base.0.join("backups").join(&copies[0]))?;
+    assert_eq!(
+        new_backup.query_row("SELECT note FROM overnight", [], |r| r.get::<_, String>(0))?,
+        "second day"
+    );
+    Ok(())
+}
+#[test]
 fn backup_recovers_academic_state_and_keeps_originals() -> Result<()> {
     let dir = Fixture(std::env::temp_dir().join(id()));
     fs::create_dir(&dir.0)?;
@@ -131,6 +173,44 @@ fn backup_recovers_academic_state_and_keeps_originals() -> Result<()> {
     assert_eq!(fs::read_to_string(original)?, "Neschimbat");
     assert!(crate::backups::list(&c)?.len() >= 2);
     assert!(crate::backups::restore(&mut c, "../library.sqlite").is_err());
+    Ok(())
+}
+#[test]
+fn folder_search_scopes_duplicates_before_limiting_hits() -> Result<()> {
+    let base = Fixture(std::env::temp_dir().join(id()));
+    fs::create_dir(&base.0)?;
+    let mut c = Connection::open_in_memory()?;
+    migrate(&mut c)?;
+    initialize(&mut c, &base.0)?;
+    let project = dispatch(&mut c, "create", json!({"name":"Study","kind":"proiect"}))?;
+    let root = space(&c, project.as_str().unwrap())?;
+    for (n, rel, hash) in [
+        ("a", "Notes_extra/one.txt", "shared"),
+        ("z", "Notes/sub/one.txt", "shared"),
+        ("b", "Notes_extra/two.txt", "other"),
+    ] {
+        c.execute("INSERT INTO docs(id,space,fid,path,stamp,hash,state,seen) VALUES(?1,?2,?1,?3,'1',?4,'ready','now')",
+            rusqlite::params![n,project.as_str(),root.join(rel.replace("/", "\\")).to_string_lossy(),hash])?;
+    }
+    for i in 0..60 {
+        c.execute(
+            "INSERT INTO pages VALUES('other',?1,'needle',100)",
+            [i.to_string()],
+        )?;
+    }
+    c.execute(
+        "INSERT INTO pages VALUES('shared','1','a single needle in these notes',100)",
+        [],
+    )?;
+    let hits = dispatch(
+        &mut c,
+        "search",
+        json!({"space":project,"folder":"Notes","query":"needle"}),
+    )?;
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["doc"], "z");
+    let all = dispatch(&mut c, "search", json!({"space":project,"query":"needle"}))?;
+    assert_eq!(all.as_array().unwrap().len(), 50);
     Ok(())
 }
 #[test]

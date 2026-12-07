@@ -22,6 +22,7 @@ export type Snapshot = {
 export type Doc = {
   id: string;
   path: string;
+  relativePath: string;
   state: string;
   hash: string;
   error: string;

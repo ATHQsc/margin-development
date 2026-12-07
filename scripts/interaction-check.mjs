@@ -10,6 +10,20 @@ export async function checkInteractions(page, artifacts, profile) {
   await body.fill("Ciornă nesalvată · șț");
   await page.keyboard.press("Control+k");
   await page.locator("dialog").waitFor();
+  const commandInput = page.getByRole("dialog").getByRole("combobox");
+  const activeOption = page.getByRole("listbox").getByRole("option", { selected: true });
+  assert.ok(await commandInput.evaluate((el) => el === document.activeElement));
+  assert.equal(await activeOption.textContent(), "Bibliotecă");
+  await commandInput.press("ArrowDown");
+  assert.equal(await activeOption.textContent(), "Materiale");
+  await commandInput.press("ArrowUp");
+  assert.equal(await activeOption.textContent(), "Bibliotecă");
+  await commandInput.fill("Context");
+  assert.ok((await activeOption.textContent()).includes("Context"));
+  await commandInput.press("ArrowDown");
+  assert.equal(await activeOption.textContent(), "Context");
+  assert.equal(await commandInput.getAttribute("aria-activedescendant"), await activeOption.getAttribute("id"));
+  assert.ok(await commandInput.evaluate((el) => el === document.activeElement));
   await page.keyboard.press("Escape");
   await page.locator("dialog").waitFor({ state: "detached" });
   assert.ok(await body.isVisible(), "Escape dismissed the underlying editor");
@@ -68,6 +82,13 @@ export async function checkInteractions(page, artifacts, profile) {
   assert.ok(
     await page.locator("pre").filter({ hasText: "Munții Carpați" }).isVisible(),
   );
+  await page.keyboard.press("Control+k");
+  await commandInput.fill("Context");
+  await commandInput.press("ArrowDown");
+  await commandInput.press("Enter");
+  await page.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(await page.locator(".tabs [aria-current]").textContent(), "Context");
+  console.log("PASS command-palette filtering, arrow navigation, Enter activation and Escape focus restoration");
   console.log(
     "PASS cancelled and confirmed draft discard, live search after an in-place edit, and reader preservation",
   );

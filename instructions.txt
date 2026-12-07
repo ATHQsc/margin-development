@@ -1,10 +1,11 @@
-MARGIN 0.1.6 — Windows development
+MARGIN 0.1.7-rc.1 — Windows development
 
 Use 64-bit Windows with Node.js and npm (tested with Node 26), the stable Rust MSVC toolchain, Microsoft C++ Build Tools with Desktop development with C++ and Windows SDK, and Microsoft Edge WebView2 Runtime. Git is needed for cloning and updates. SQLite, OCR language data and document libraries are project dependencies. Official prerequisites: https://v2.tauri.app/start/prerequisites/
 
 In PowerShell, clone the repository or extract its tagged source archive:
   git clone https://github.com/ATHQsc/margin-development.git
   cd margin-development
+  git switch --detach v0.1.7-rc.1
 
 Run the following commands in the directory containing package.json:
   npm ci
@@ -25,10 +26,12 @@ Desktop regression checks use temporary synthetic libraries and the Windows .NET
   node scripts/desktop-check.mjs --appearance-setup
   node scripts/desktop-check.mjs --appearance --prepared
   node scripts/workspace-picker-check.mjs
+  node scripts/refresh-order-check.mjs
+  node scripts/desktop-check.mjs --reliability --prepared
 
 The --prepared option starts with a new temporary workspace made by the Rust test fixture. It can also be added to the main desktop and --audit checks to skip the Windows folder picker. The --appearance check captures each theme in artifacts/appearance and restarts the app to verify its saved appearance. Run normal desktop-check.mjs to include the native picker.
 
-The last check uses headless Microsoft Edge and exercises duplicate submission, cancellation and explicit retry without opening a native picker.
+The picker and refresh-order scripts use headless Microsoft Edge. They exercise duplicate submission, cancellation, explicit retry, stale reads, failed saves and search scope. The native reliability script checks project memory after a process restart.
 
 Production compilation from source:
   npm run tauri -- build --no-bundle
@@ -37,8 +40,15 @@ Production compilation from source:
 
 Portable package:
   node scripts/portable.mjs
-  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.6-windows-x64.zip.
+  Output: Windows\Margin.exe, license notices, SHA256SUMS.txt and artifacts\Margin-v0.1.7-rc.1-windows-x64.zip.
   Keep the Windows folder together. Double-click Margin.exe on 64-bit Windows with the Microsoft Edge WebView2 Runtime. No installer is launched. The script maps developer paths in the Rust build and checks the resulting files for local machine paths.
+
+Fresh Windows acceptance for v0.1.7-rc.1 (pending):
+  1. Start with a clean Windows x64 machine or VM snapshot. Record the Windows build, installed WebView2 version and presence of development tools. Use disposable files.
+  2. Download the candidate Windows ZIP, compare its SHA-256 with the release notes using Get-FileHash, and extract it. With WebView2 available, open Margin.exe before installing any build tools. Record any runtime prerequisite or launch error.
+  3. Create a workspace and project, add a text document to Library, find it through search, and save project memory in Context. Exit, reopen and verify the document and memory.
+  4. On a fresh snapshot, extract the candidate source. Run builder.bat -CheckOnly and record the missing prerequisites. Start builder.bat, decline its first proposed download and verify that it exits without installing that dependency.
+  5. Rerun builder.bat, approve the named downloads and follow any Windows elevation or restart prompts. Launch the newly built Windows\Margin.exe and repeat step 3. Record the results of both paths and any failures before promoting this candidate.
 
 Update a clean checkout:
   git switch main

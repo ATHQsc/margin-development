@@ -12,6 +12,8 @@ Choose **Vice City** for a deep plum workspace, a teal sidebar and a pink select
 
 ## How to install Margin on Windows
 
+The latest stable release is v0.1.6. To try v0.1.7-rc.1, download its Windows ZIP from the [candidate release](https://github.com/ATHQsc/margin-development/releases/tag/v0.1.7-rc.1). Fresh-PC verification is pending. The [clean Windows checklist](instructions.txt) covers both the portable executable and building from source.
+
 Download the Windows x64 ZIP from the release, extract it, and open **Margin.exe**. Microsoft Edge WebView2 Runtime is required. The executable runs directly from the extracted folder. The SQLite database stays in your Windows user profile.
 
 **Build your own executable.** Extract the complete source ZIP or clone the repository. Double-click **builder.bat** in the folder containing `package.json`. It checks Node.js and npm, Rust, Microsoft C++ Build Tools, the Windows SDK and WebView2. It names each missing prerequisite and asks before downloading it. Windows may also ask for administrator approval. If prompted to restart, run the builder again afterward.

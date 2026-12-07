@@ -3,13 +3,15 @@ import { useEffect, useState } from "react";
 import { call } from "./api";
 export function Folders({
   space,
+  initialPath,
   onFilter,
 }: {
   space: string;
+  initialPath: string;
   onFilter: (path: string) => void;
 }) {
   const [dirs, D] = useState<{ path: string; id: string }[]>([]),
-    [path, P] = useState(""),
+    [path, P] = useState(initialPath),
     [name, N] = useState(""),
     [destination, T] = useState(""),
     [error, F] = useState(""),
@@ -90,7 +92,10 @@ export function Folders({
             </select>
           </label>
           <button onClick={() => run("move")}>{tr("ui.moveFolder")}</button>
-          <button className="danger" onClick={() => (confirm ? run("delete") : C(true))}>
+          <button
+            className="danger"
+            onClick={() => (confirm ? run("delete") : C(true))}
+          >
             {confirm
               ? tr("ui.confirmDeletionOfEmptyFolder")
               : tr("ui.deleteEmptyFolder")}

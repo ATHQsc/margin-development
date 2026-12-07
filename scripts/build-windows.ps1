@@ -51,8 +51,9 @@ function RustReady {
     if (!($installed -match "^$toolchain( |$)")) { return $false }
     foreach ($tool in 'cargo','rustc') {
         if (!(Get-Command "$tool.exe" -ErrorAction SilentlyContinue)) { return $false }
-        & $tool "+$toolchain" --version | Out-Null
+        $versionText = & $tool "+$toolchain" --version
         if ($LASTEXITCODE -ne 0) { return $false }
+        if ($tool -eq 'rustc' -and ($versionText -notmatch '^rustc (\d+\.\d+\.\d+)' -or [version]$Matches[1] -lt [version]'1.89.0')) { return $false }
     }
     return $true
 }
