@@ -12,7 +12,7 @@ Choose **Vice City** for a deep plum workspace, a teal sidebar and a pink select
 
 ## How to install Margin on Windows
 
-The latest stable release is v0.1.6. To try the 0.2.0 development series, download the Windows ZIP from the [alpha.1 prerelease](https://github.com/ATHQsc/margin-development/releases/tag/v0.2.0-alpha.1). The alpha includes the workspace reliability fixes from v0.1.7-rc.1. Fresh-PC verification is pending. The [clean Windows checklist](Development/Releases/v0.2.0-alpha.1/instructions.txt) covers both the portable executable and building from source.
+The latest stable release is v0.1.6. To try the 0.2.0 development series, download the Windows ZIP from the [alpha.1 prerelease](https://github.com/ATHQsc/margin-development/releases/tag/v0.2.0-alpha.1). The alpha includes the workspace reliability fixes from v0.1.7-rc.1. Fresh-PC verification is pending. The [clean Windows checklist](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/instructions.txt) covers both the portable executable and building from source.
 
 Download the Windows x64 ZIP from the release, extract it, and open **Margin.exe**. Microsoft Edge WebView2 Runtime is required. The executable runs directly from the extracted folder. The SQLite database stays in your Windows user profile.
 
@@ -22,14 +22,14 @@ The builder uses cached project dependencies first and asks before fetching miss
 
 ## Running from source
 
-From the Development/Releases/v0.2.0-alpha.1 folder on Windows with the prerequisites in [instructions.txt](Development/Releases/v0.2.0-alpha.1/instructions.txt):
+From the Development/Releases/v0.2.0-alpha.1 folder on Windows with the prerequisites in [instructions.txt](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/instructions.txt):
 
 ```powershell
 npm ci
 npm run tauri dev
 ```
 
-[Latest release](https://github.com/ATHQsc/margin-development/releases/latest) · [Changelog](CHANGELOG.md) · [MIT license](Development/Releases/v0.2.0-alpha.1/LICENSE)
+[Latest release](https://github.com/ATHQsc/margin-development/releases/latest) · [Changelog](CHANGELOG.md) · [MIT license](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/LICENSE)
 
 Architecture, measured performance and future milestones are recorded in [ARCHITECTURE.md](ARCHITECTURE.md), [BENCHMARKS.md](BENCHMARKS.md) and [ROADMAP.md](ROADMAP.md).
 

@@ -18,4 +18,4 @@ GitHub had **zero open issues** when checked against the alpha.1 baseline on 202
 | Startup and peak memory vary | Two alpha fresh-profile launches measured 1,442 and 542 ms. Sampled processing peaks were 459 and 502 MiB. | Repeat under controlled conditions before making a startup or memory claim. |
 | Clean Windows validation is pending | The builder and portable package passed development-PC checks. | Run the portable ZIP and source builder on clean Windows x64, then record the Windows build, WebView2 state and result before stable promotion. |
 
-[Benchmark evidence](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/BENCHMARKS.md) · [Verification record](PROGRESS.md) · [Fresh Windows checklist](Development/Releases/v0.2.0-alpha.1/instructions.txt)
+[Benchmark evidence](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/BENCHMARKS.md) · [Verification record](PROGRESS.md) · [Fresh Windows checklist](https://github.com/ATHQsc/margin-development/blob/v0.2.0-alpha.1/instructions.txt)
